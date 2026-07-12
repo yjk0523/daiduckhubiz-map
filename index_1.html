@@ -1,0 +1,588 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>대덕휴비즈 26년 6월 현장 분포 지도 (전체 직종)</title>
+<script src="https://unpkg.com/maplibre-gl/dist/maplibre-gl.js"></script>
+<link href="https://unpkg.com/maplibre-gl/dist/maplibre-gl.css" rel="stylesheet" />
+<style>
+  :root{
+    --ink-primary:#1c2430;
+    --ink-secondary:#5b6472;
+    --ink-muted:#8a92a0;
+    --surface:#ffffff;
+    --surface-alt:#f4f6f8;
+    --border:#e3e7ec;
+    --accent:#1f5eff;
+  }
+  *{box-sizing:border-box;}
+  html,body{margin:0;padding:0;height:100%;font-family:"Malgun Gothic","Apple SD Gothic Neo",sans-serif;background:var(--surface-alt);color:var(--ink-primary);}
+  #app{display:flex;flex-direction:column;height:100%;}
+
+  header{
+    padding:16px 24px;
+    background:var(--surface);
+    border-bottom:1px solid var(--border);
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+    flex-wrap:wrap;
+    gap:12px;
+  }
+  header .title-block h1{font-size:18px;margin:0 0 4px 0;font-weight:700;color:var(--ink-primary);}
+  header .title-block p{font-size:12.5px;margin:0;color:var(--ink-secondary);}
+  .stat-row{display:flex;gap:10px;flex-wrap:wrap;}
+  .stat-tile{
+    background:var(--surface-alt);
+    border:1px solid var(--border);
+    border-radius:8px;
+    padding:8px 14px;
+    text-align:center;
+    min-width:82px;
+  }
+  .stat-tile .num{font-size:18px;font-weight:700;color:var(--ink-primary);line-height:1.2;}
+  .stat-tile .lbl{font-size:11px;color:var(--ink-muted);margin-top:2px;}
+  .stat-tile-wide{
+    min-width:170px;
+    max-width:260px;
+    text-align:left;
+    background:#eaf0ff;
+    border-color:#c9d8ff;
+  }
+  .stat-tile-wide .num{
+    font-size:14px;
+    white-space:nowrap;
+    overflow:hidden;
+    text-overflow:ellipsis;
+  }
+  .stat-tile-wide .lbl{text-align:left;}
+  .stat-tile-clear{
+    cursor:pointer;
+    background:var(--surface);
+  }
+  .stat-tile-clear:hover{background:var(--surface-alt);}
+  .stat-tile-clear .num{font-size:16px;color:var(--ink-secondary);}
+  .stat-tile-chart{
+    min-width:280px;
+    max-width:460px;
+    display:flex;
+    flex-direction:column;
+    justify-content:center;
+    gap:6px;
+    padding:9px 14px;
+    text-align:left;
+  }
+  .chart-bar{
+    display:flex;
+    height:14px;
+    border-radius:7px;
+    overflow:hidden;
+    background:var(--border);
+  }
+  .chart-bar > div{height:100%;}
+  .chart-legend{
+    display:flex;
+    flex-wrap:wrap;
+    gap:4px 10px;
+    font-size:10.5px;
+    color:var(--ink-secondary);
+  }
+  .cat-leg i{
+    display:inline-block;
+    width:8px;height:8px;
+    border-radius:2px;
+    margin-right:3px;
+    vertical-align:middle;
+  }
+  .stat-tile-detail{
+    min-width:170px;
+    max-width:220px;
+    text-align:left;
+    display:flex;
+    flex-direction:column;
+    gap:2px;
+    padding:8px 14px;
+    justify-content:center;
+  }
+  .detail-row{
+    display:flex;
+    justify-content:space-between;
+    gap:10px;
+    font-size:12px;
+    color:var(--ink-secondary);
+  }
+  .detail-row b{color:var(--ink-primary);}
+  .site-item.selected{
+    background:#eaf0ff;
+    box-shadow:inset 2px 0 0 var(--accent);
+  }
+
+  #main{flex:1;display:flex;min-height:0;}
+  #sidebar{
+    width:320px;
+    min-width:320px;
+    background:var(--surface);
+    border-right:1px solid var(--border);
+    display:flex;
+    flex-direction:column;
+    padding:14px;
+    gap:10px;
+    overflow:hidden;
+  }
+  #sidebar input, #sidebar select{
+    width:100%;
+    padding:8px 10px;
+    border:1px solid var(--border);
+    border-radius:6px;
+    font-size:13px;
+    background:var(--surface);
+    color:var(--ink-primary);
+  }
+  #sidebar .filter-label{font-size:11px;color:var(--ink-muted);margin-bottom:2px;display:block;}
+  #site-count{font-size:12px;color:var(--ink-secondary);margin-top:2px;}
+  #site-list{
+    flex:1;
+    overflow-y:auto;
+    border-top:1px solid var(--border);
+    margin-top:4px;
+  }
+  .site-item{
+    display:flex;
+    align-items:flex-start;
+    gap:8px;
+    padding:8px 4px;
+    border-bottom:1px solid var(--border);
+    cursor:pointer;
+    font-size:12.5px;
+  }
+  .site-item:hover{background:var(--surface-alt);}
+  .swatch{
+    width:10px;height:10px;border-radius:50%;
+    margin-top:3px;flex-shrink:0;
+    box-shadow:0 0 0 1px rgba(0,0,0,0.15) inset;
+  }
+  .site-item .meta-name{font-weight:600;color:var(--ink-primary);}
+  .site-item .meta-sub{color:var(--ink-muted);font-size:11.5px;margin-top:1px;}
+  .site-item .meta-count{color:var(--ink-secondary);font-size:11px;margin-top:1px;}
+
+  #map{flex:1;position:relative;background:#eef1f4;}
+  .site-marker{
+    width:12px;height:12px;border-radius:50%;
+    border:1.5px solid #ffffff;
+    box-shadow:0 0 0 1px rgba(0,0,0,0.2);
+    cursor:pointer;
+  }
+
+  .maplibregl-popup-content{
+    font-family:"Malgun Gothic","Apple SD Gothic Neo",sans-serif;
+    font-size:12px;
+    line-height:1.5;
+    padding:8px 10px;
+    border-radius:6px;
+  }
+  .site-tip b{font-size:12.5px;}
+  .site-tip .row{color:var(--ink-secondary);}
+
+  footer{
+    padding:8px 24px;
+    background:var(--surface);
+    border-top:1px solid var(--border);
+    font-size:11px;
+    color:var(--ink-muted);
+    display:flex;
+    justify-content:space-between;
+    flex-wrap:wrap;
+    gap:6px;
+  }
+
+  #sidebar-handle{display:none;}
+
+  /* ---- mobile layout: header condensed, sidebar becomes a slide-up
+     bottom sheet that overlays the map so the map itself never has to
+     resize (keeps Leaflet/MapLibre/Naver rendering simple & bug-free) ---- */
+  @media (max-width: 768px){
+    header{padding:10px 14px;gap:8px;}
+    header .title-block h1{font-size:14.5px;margin:0 0 3px 0;}
+    header .title-block p{font-size:10.5px;line-height:1.45;}
+    .stat-row{width:100%;gap:6px;}
+    .stat-tile{min-width:68px;padding:6px 10px;}
+    .stat-tile .num{font-size:15px;}
+    .stat-tile .lbl{font-size:9.5px;}
+    .stat-tile-wide{min-width:0;max-width:100%;flex:1 1 100%;}
+    .stat-tile-chart{min-width:0;max-width:100%;flex:1 1 100%;}
+    .stat-tile-detail{min-width:0;max-width:100%;flex:1 1 100%;}
+
+    #main{position:relative;flex-direction:column;}
+    #map{width:100%;flex:1;}
+
+    #sidebar{
+      position:absolute;
+      left:0;right:0;bottom:0;
+      width:100%;
+      min-width:0;
+      max-height:80vh;
+      border-right:none;
+      border-top:1px solid var(--border);
+      border-radius:16px 16px 0 0;
+      box-shadow:0 -6px 20px rgba(0,0,0,0.15);
+      z-index:600;
+      padding:0 14px 12px 14px;
+      transform:translateY(calc(100% - 46px));
+      transition:transform 0.28s ease;
+    }
+    #sidebar.expanded{transform:translateY(0);}
+
+    #sidebar-handle{
+      display:flex;
+      align-items:center;
+      justify-content:space-between;
+      margin:0 -14px;
+      padding:13px 16px;
+      cursor:pointer;
+      border-bottom:1px solid var(--border);
+      font-size:13px;
+      font-weight:700;
+      color:var(--ink-primary);
+      -webkit-tap-highlight-color:transparent;
+    }
+    #sidebar-handle .chev{color:var(--ink-muted);font-size:11px;transition:transform 0.28s ease;}
+    #sidebar.expanded #sidebar-handle .chev{transform:rotate(180deg);}
+
+    #sidebar > div:not(#sidebar-handle){padding-top:10px;}
+    #sidebar input, #sidebar select{font-size:16px;padding:10px 10px;}
+    .site-item{padding:11px 4px;font-size:13px;}
+
+    footer{padding:7px 14px;font-size:9.5px;flex-direction:column;gap:2px;}
+  }
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <div class="title-block">
+      <h1>대덕휴비즈 현장 분포 지도 — 2026년 6월 (전체 직종)</h1>
+      <p>담당자별 거래선별 현장 및 인원현황(26.06) 중 경비·미화·생산물류·파견·안전감시·기타 인원이 1명 이상 배치된 현장만 표시(종료·삭제후보 현장 제외) · 동일 원청사는 동일 색상 원(6pt)으로 표시</p>
+    </div>
+    <div class="stat-row" id="stat-row"></div>
+  </header>
+  <div id="main">
+    <div id="sidebar">
+      <div id="sidebar-handle">
+        <span>현장 목록 <span id="handle-count"></span></span>
+        <span class="chev">▲</span>
+      </div>
+      <div>
+        <span class="filter-label">현장명 검색</span>
+        <input id="search-box" type="text" placeholder="예) 셀트리온, BMW, 계룡건설..." />
+      </div>
+      <div>
+        <span class="filter-label">원청사(고객사) 필터</span>
+        <select id="client-filter"><option value="">전체 원청사</option></select>
+      </div>
+      <div>
+        <span class="filter-label">담당자 필터</span>
+        <select id="manager-filter"><option value="">전체 담당자</option></select>
+      </div>
+      <div id="site-count"></div>
+      <div id="site-list"></div>
+    </div>
+    <div id="map"></div>
+  </div>
+  <footer>
+    <span>자료: 26년 06월 인원현황_초안.xlsx (26.06 탭) · 좌표는 현장 주소의 시/군/구 행정구역 중심 좌표로 근사 표기됨 · 비고에 [삭제후보] 표기된 현장 및 6대 직종 인원이 모두 0인 현장은 제외 · 배경지도: OpenFreeMap Positron (무료, 인증키 불필요)</span>
+    <span id="gen-date"></span>
+  </footer>
+</div>
+<script>
+const SITES = [{"manager": "박중용", "client": "대덕HTS", "site": "대덕HTS 본사", "addr": "경상남도 양산시 하북면 양산대로 2368", "guard": 0, "clean": 0, "prod": 45, "dispatch": 0, "safety": 0, "etc": 0, "sido": "경상남도", "gu": "양산시", "lat": 35.335, "lon": 129.1378, "color": "hsl(262.6,72%,45%)", "jlat": 35.335, "jlon": 129.17763895526744}, {"manager": "김완섭", "client": "SGC E&C", "site": "SGC E&C 까치울정수장", "addr": "사무실:경기도 부천시 길주로561번길 21 3층 (여월동, 건지빌딩) 현장:경기 부천시 오정구 길주로 691", "guard": 1, "clean": 0, "prod": 0, "dispatch": 0, "safety": 0, "etc": 0, "sido": "경기도", "gu": "부천시", "lat": 37.5035, "lon": 126.766, "color": "hsl(20.1,82%,38%)", "jlat": 37.5035, "jlon": 126.80381594505046}, {"manager": "김완섭", "client": "송산휴게소", "site": "송산휴게소", "addr": "경기도 화성시 송산면 평택시흥고속도로 25", "guard": 0, "clean": 0, "prod": 0, "dispatch": 0, "safety": 0, "etc": 28, "sido": "경기도", "gu": "화성시", "lat": 37.1996, "lon": 126.8312, "color": "hsl(185.3,82%,38%)", "jlat": 37.1996, "jlon": 126.87514036399772}, {"manager": "김완섭", "client": "SGC E&C", "site": "SGC E&C 셀트리온1공장", "addr": "인천 연수구 아카데미로 23", "guard": 2, "clean": 0, "prod": 0, "dispatch": 0, "safety": 0, "etc": 0, "sido": "인천광역시", "gu": "연수구", "lat": 37.4103, "lon": 126.6784, "color": "hsl(20.1,82%,38%)", "jlat": 37.4103, "jlon": 126.71302144320502}, {"manager": "김완섭", "client": "SM스틸 건설부문", "site": "SM스틸 건설부문 인천용현", "addr": "인천광역시 미추홀구 용현동 627-80 인천용현 우방아이유쉘 센트럴마린 신축현장 (SM스틸 건설부문 시공)", "guard": 2, "clean": 0, "prod": 0, "dispatch": 0, "safety": 0, "etc": 0, "sido": "인천광역시", "gu": "미추홀구", "lat": 37.4634, "lon": 126.6503, "color": "hsl(157.6,72%,45%)", "jlat": 37.4634, "jlon": 126.6817963784749}, {"manager": "김완섭", "client": "계룡건설", "site": "계룡건설 부천괴안동대현청실아파트", "addr": "경기도 부천시 소사구 괴안동 106-1 일원 계룡건설 부천 대현청실아파트 가로주택정비사업 현장", "guard": 2, "clean": 0, "prod": 0, "dispatch": 0, "safety": 0, "etc": 0, "sido": "경기도", "gu": "부천시", "lat": 37.5035, "lon": 126.766, "color": "hsl(210.1,72%,45%)", "jlat": 37.533500000000004, "jlon": 126.766}, {"manager": "김완섭", "client": "계룡건설", "site": "계룡건설 부천원종동", "addr": "경기도 부천시 오정구 고강로 40번길 65", "guard": 2, "clean": 0, "prod": 0, "dispatch": 0, "safety": 0, "etc": 0, "sido": "경기도", "gu": "부천시", "lat": 37.5035, "lon": 126.766, "color": "hsl(210.1,72%,45%)", "jlat": 37.5035, "jlon": 126.72818405494955}, {"manager": "김완섭", "client": "계룡건설", "site": "계룡건설 인천검단신도시AA32BL", "addr": "인천광역시 서구 마전동 398-2 일대 계룡건설 인천검단신도시 AA32BL 공동주택 신축공사", "guard": 2, "clean": 1, "prod": 0, "dispatch": 0, "safety": 0, "etc": 1, "sido": "인천광역시", "gu": "서구", "lat": 37.5453, "lon": 126.6759, "color": "hsl(210.1,72%,45%)", "jlat": 37.5453, "jlon": 126.72004332893525}, {"manager": "김완섭", "client": "계룡건설", "site": "계룡건설 인천공항격납고", "addr": "인천광역시 중구 운서동 3231-3 일원 인천공항 AATS 항공기 정비격납고 신축공사", "guard": 2, "clean": 1, "prod": 0, "dispatch": 0, "safety": 0, "etc": 0, "sido": "인천광역시", "gu": "중구", "lat": 37.4738, "lon": 126.6216, "color": "hsl(210.1,72%,45%)", "jlat": 37.4738, "jlon": 126.653100760644}, {"manager": "김완섭", "client": "대우건설", "site": "대우건설 풍무역세권부지조성", "addr": "경기 김포시 김포대로 804", "guard": 0, "clean": 1, "prod": 0, "dispatch": 0, "safety": 0, "etc": 0, "sido": "경기도", "gu": "김포시", "lat": 37.6152, "lon": 126.7159, "color": "hsl(177.6,82%,38%)", "jlat": 37.6152, "jlon": 126.74746056582893}, {"manager": "김완섭", "client": "두산건설", "site": "두산건설 강화2지역공동주택", "addr": "인천광역시 강화군 선원면 창리 501번지 일원", "guard": 5, "clean": 0, "prod": 0, "dispatch": 0, "safety": 0, "etc": 0, "sido": "인천광역시", "gu": "강화군", "lat": 37.7473, "lon": 126.488, "color": "hsl(7.7,72%,45%)", "jlat": 37.7473, "jlon": 126.51961681740954}, {"manager": "김완섭", "client": "두산건설", "site": "두산건설 스마트레이싱파크", "addr": "인천광역시 중구 운서동 2580-22번지 일원 인천국제공항 스마트레이싱파크 개발사업 현장 경비실", "guard": 2, "clean": 0, "prod": 0, "dispatch": 0, "safety": 0, "etc": 0, "sido": "인천광역시", "gu": "중구", "lat": 37.4738, "lon": 126.6216, "color": "hsl(7.7,72%,45%)", "jlat": 37.4738, "jlon": 126.59009923935601}, {"manager": "김완섭", "client": "스피넥스", "site": "스피넥스 본사", "addr": "인천 남동구 능허대로625번길 80-30", "guard": 2, "clean": 1, "prod": 0, "dispatch": 0, "safety": 0, "etc": 1, "sido": "인천광역시", "gu": "남동구", "lat": 37.4468, "lon": 126.7317, "color": "hsl(15.3,72%,45%)", "jlat": 37.4468, "jlon": 126.76318938853363}, {"manager": "김완섭", "client": "신세계건설", "site": "신세계건설 스타필드청라", "addr": "인천 서구 청라동 6-16", "guard": 7, "clean": 1, "prod": 0, "dispatch": 0, "safety": 0, "etc": 2, "sido": "인천광역시", "gu": "서구", "lat": 37.5453, "lon": 126.6759, "color": "hsl(67.9,72%,45%)", "jlat": 37.575610889132456, "jlon": 126.69797166446762}, {"manager": "김완섭", "client": "신한다이아몬드공업", "site": "신한다이아몬드공업 본사", "addr": "인천광역시 남동구 남동동로 375(남동인더스파크 36B – 10L)", "guard": 7, "clean": 2, "prod": 0, "dispatch": 0, "safety": 0, "etc": 6, "sido": "인천광역시", "gu": "남동구", "lat": 37.4468, "lon": 126.7317, "color": "hsl(205.4,62%,55%)", "jlat": 37.4468, "jlon": 126.70021061146637}, {"manager": "김완섭", "client": "신한다이아몬드공업", "site": "신한다이아몬드공업 연구소", "addr": "인천 연수구 갯벌로 116 (송도동, 신한다이아몬드R&D센타)", "guard": 2, "clean": 1, "prod": 0, "dispatch": 0, "safety": 0, "etc": 1, "sido": "인천광역시", "gu": "연수구", "lat": 37.4103, "lon": 126.6784, "color": "hsl(205.4,62%,55%)", "jlat": 37.434115698604074, "jlon": 126.66108927839748}, {"manager": "김완섭", "client": "쌍용건설", "site": "쌍용건설 괴안3D재개발정비사업", "addr": "경기도 부천시 소사구 괴안동 201번지 일원 쌍용건설 괴안3D재개발정비사업 현장", "guard": 2, "clean": 0, "prod": 0, "dispatch": 0, "safety": 0, "etc": 6, "sido": "경기도", "gu": "부천시", "lat": 37.5035, "lon": 126.766, "color": "hsl(342.9,82%,38%)", "jlat": 37.4735, "jlon": 126.766}, {"manager": "김완섭", "client": "쌍용건설", "site": "쌍용건설 김포시통진레코파크증설사업", "addr": "경기도 김포시 통진읍 수참리 371 김포시 통진레코파크 증설사업", "guard": 1, "clean": 0, "prod": 0, "dispatch": 0, "safety": 0, "etc": 0, "sido": "경기도", "gu": "김포시", "lat": 37.6152, "lon": 126.7159, "color": "hsl(342.9,82%,38%)", "jlat": 37.6152, "jlon": 126.68433943417108}, {"manager": "김완섭", "client": "현대모비스", "site": "현대모비스 남부사업소", "addr": "화성시 동탄면 송리 300", "guard": 3, "clean": 3, "prod": 0, "dispatch": 0, "safety": 0, "etc": 0, "sido": "경기도", "gu": "화성시", "lat": 37.1996, "lon": 126.8312, "color": "hsl(330.5,72%,45%)", "jlat": 37.229910889132455, "jlon": 126.85317018199885}, {"manager": "김완섭", "client": "현대모비스", "site": "현대모비스 수원", "addr": "경기 화성시 반월동 134-1", "guard": 2, "clean": 1, "prod": 0, "dispatch": 0, "safety": 0, "etc": 0, "sido": "경기도", "gu": "화성시", "lat": 37.1996, "lon": 126.8312, "color": "hsl(330.5,72%,45%)", "jlat": 37.229910889132455, "jlon": 126.80922981800114}, {"manager": "김완섭", "client": "현대산업개발", "site": "현대산업개발 여주PCE", "addr": "경기 여주군 점동면 덕평리 산11-7", "guard": 2, "clean": 2, "prod": 0, "dispatch": 0, "safety": 9, "etc": 0, "sido": "경기도", "gu": "여주군", "lat": 37.2984, "lon": 127.6376, "color": "hsl(108.0,62%,55%)", "jlat": 37.2984, "jlon": 127.66902715475614}, {"manager": "김완섭", "client": "현대엔지니어링", "site": "현대엔지니어링 남양연구소", "addr": "경기도 화성시 남양읍 활초리 620-5", "guard": 0, "clean": 1, "prod": 0, "dispatch": 0, "safety": 0, "etc": 0, "sido": "경기도", "gu": "화성시", "lat": 37.1996, "lon": 126.8312, "color": "hsl(23.0,72%,45%)", "jlat": 37.1996, "jlon": 126.78725963600228}, {"manager": "김완섭", "client": "호반건설", "site": "호반건설 인천연희공원", "addr": "인천광역시 서구 연희동 428-256", "guard": 0, "clean": 0, "prod": 0, "dispatch": 0, "safety": 2, "etc": 0, "sido": "인천광역시", "gu": "서구", "lat": 37.5453, "lon": 126.6759, "color": "hsl(160.5,62%,55%)", "jlat": 37.575610889132456, "jlon": 126.65382833553238}, {"manager": "김완섭", "client": "SGC E&C", "site": "SGC E&C 삼성바이오로직스5공장", "addr": "인천시 연수구 송도동 430 (삼성바이오로직스 내 2단지)", "guard": 0, "clean": 1, "prod": 0, "dispatch": 0, "safety": 0, "etc": 3, "sido": "인천광역시", "gu": "연수구", "lat": 37.4103, "lon": 126.6784, "color": "hsl(20.1,82%,38%)", "jlat": 37.386484301395924, "jlon": 126.66108927839748}, {"manager": "김완섭", "client": "현대산업개발", "site": "현대산업개발 시티오씨엘8단지", "addr": "인천 미추홀구 학익동 587-84", "guard": 0, "clean": 0, "prod": 0, "dispatch": 0, "safety": 0, "etc": 3, "sido": "인천광역시", "gu": "미추홀구", "lat": 37.4634, "lon": 126.6503, "color": "hsl(108.0,62%,55%)", "jlat": 37.4634, "jlon": 126.6188036215251}, {"manager": "김완섭", "client": "현대모비스", "site": "현대모비스 수원하이테크센터", "addr": "경기 용인시 기흥구 중부대로 30", "guard": 0, "clean": 1, "prod": 0, "dispatch": 0, "safety": 0, "etc": 0, "sido": "경기도", "gu": "용인시", "lat": 37.2411, "lon": 127.1776, "color": "hsl(330.5,72%,45%)", "jlat": 37.2411, "jlon": 127.22470487083636}, {"manager": "김완섭", "client": "현대엔지니어링", "site": "현대엔지니어링 청라모비스", "addr": "인천시 서구 청라동 1-1255 청라모비스", "guard": 0, "clean": 0, "prod": 0, "dispatch": 0, "safety": 0, "etc": 1, "sido": "인천광역시", "gu": "서구", "lat": 37.5453, "lon": 126.6759, "color": "hsl(23.0,72%,45%)", "jlat": 37.5453, "jlon": 126.63175667106475}, {"manager": "김완섭", "client": "계룡건설", "site": "계룡건설 인천뮤지엄파크조성사업", "addr": "인천시 서구 청라동 1-1255 청라모비스", "guard": 0, "clean": 0, "prod": 0, "dispatch": 0, "safety": 0, "etc": 1, "sido": "인천광역시", "gu": "서구", "lat": 37.5453, "lon": 126.6759, "color": "hsl(210.1,72%,45%)", "jlat": 37.51498911086754, "jlon": 126.65382833553238}, {"manager": "전현주", "client": "현대산업개발", "site": "현대산업개발 울산반구동공동주택", "addr": "울산시 중구 반구동 554-5번지 일원", "guard": 3, "clean": 0, "prod": 0, "dispatch": 0, "safety": 0, "etc": 2, "sido": "울산광역시", "gu": "중구", "lat": 35.5693, "lon": 129.3326, "color": "hsl(108.0,62%,55%)", "jlat": 35.5693, "jlon": 129.3326}, {"manager": "전현주", "client": "현대산업개발", "site": "현대산업개발 김해신문센트럴아이파트", "addr": "경남 김해시 신문동 26-8", "guard": 0, "clean": 0, "prod": 0, "dispatch": 0, "safety": 0, "etc": 1, "sido": "경상남도", "gu": "김해시", "lat": 35.2285, "lon": 128.8894, "color": "hsl(108.0,62%,55%)", "jlat": 35.2285, "jlon": 128.8894}, {"manager": "전현주", "client": "현대건설", "site": "현대건설 사원숙소(3,4호기)", "addr": "경북 울진군 죽변면 후정2길 11", "guard": 2, "clean": 0, "prod": 0, "dispatch": 0, "safety": 0, "etc": 0, "sido": "경상북도", "gu": "울진군", "lat": 36.993, "lon": 129.4003, "color": "hsl(193.0,82%,38%)", "jlat": 36.993, "jlon": 129.4003}, {"manager": "전현주", "client": "신세계건설", "site": "신세계건설 대구신세계리뉴얼", "addr": "대구시 동구 동부로 149", "guard": 0, "clean": 0, "prod": 0, "dispatch": 0, "safety": 0, "etc": 1, "sido": "대구광역시", "gu": "동구", "lat": 35.8869, "lon": 128.635, "color": "hsl(67.9,72%,45%)", "jlat": 35.8869, "jlon": 128.66585750463898}, {"manager": "전현주", "client": "현대엔지니어링", "site": "현대엔지니어링 울산현대자동차HMC", "addr": "울산시 북구 염포로 700 현대차 내 현대eng", "guard": 0, "clean": 1, "prod": 0, "dispatch": 0, "safety": 0, "etc": 1, "sido": "울산광역시", "gu": "북구", "lat": 35.5825, "lon": 129.3611, "color": "hsl(23.0,72%,45%)", "jlat": 35.5825, "jlon": 129.39183977648437}, {"manager": "전현주", "client": "현대엔지니어링", "site": "현대엔지니어링 울산전기차토목현장", "addr": "울산시 북구 염포로 700 현대차 내 현대eng", "guard": 0, "clean": 1, "prod": 0, "dispatch": 0, "safety": 0, "etc": 0, "sido": "울산광역시", "gu": "북구", "lat": 35.5825, "lon": 129.3611, "color": "hsl(23.0,72%,45%)", "jlat": 35.5825, "jlon": 129.3303602235156}, {"manager": "전현주", "client": "현대엔지니어링", "site": "현대엔지니어링 대구칠성동", "addr": "대구시 북구 칠성로 59, 2/3층", "guard": 0, "clean": 1, "prod": 0, "dispatch": 0, "safety": 0, "etc": 0, "sido": "대구광역시", "gu": "북구", "lat": 35.8859, "lon": 128.5828, "color": "hsl(23.0,72%,45%)", "jlat": 35.8859, "jlon": 128.61365711498013}, {"manager": "전현주", "client": "현대엔지니어링", "site": "현대엔지니어링 울산신정동", "addr": "울산 남구 신정동 638-1", "guard": 5, "clean": 1, "prod": 0, "dispatch": 1, "safety": 0, "etc": 0, "sido": "울산광역시", "gu": "남구", "lat": 35.5437, "lon": 129.33, "color": "hsl(23.0,72%,45%)", "jlat": 35.5437, "jlon": 129.3668698765591}, {"manager": "전현주", "client": "대덕HTS", "site": "대덕HTS 석계사업소", "addr": "경남 양산시 상북면 석계리 1122-5", "guard": 2, "clean": 0, "prod": 0, "dispatch": 0, "safety": 0, "etc": 0, "sido": "경상남도", "gu": "양산시", "lat": 35.335, "lon": 129.1378, "color": "hsl(262.6,72%,45%)", "jlat": 35.365909336779595, "jlon": 129.1501109142158}, {"manager": "전현주", "client": "KR에너지", "site": "KR에너지 울산공장", "addr": "울산 남구 장생포동 323-1", "guard": 2, "clean": 0, "prod": 0, "dispatch": 0, "safety": 0, "etc": 0, "sido": "울산광역시", "gu": "남구", "lat": 35.5437, "lon": 129.33, "color": "hsl(242.6,62%,55%)", "jlat": 35.5737, "jlon": 129.33}, {"manager": "전현주", "client": "대우건설", "site": "대우건설 부산범일동주상복합", "addr": "부산 동구 범일동 330-1", "guard": 0, "clean": 0, "prod": 0, "dispatch": 2, "safety": 0, "etc": 5, "sido": "부산광역시", "gu": "동구", "lat": 35.1294, "lon": 129.0453, "color": "hsl(177.6,82%,38%)", "jlat": 35.1294, "jlon": 129.0453}, {"manager": "전현주", "client": "대우건설", "site": "대우건설 부산문현1블럭", "addr": "부산 남구 진남로207 3층 301호", "guard": 2, "clean": 1, "prod": 0, "dispatch": 0, "safety": 0, "etc": 0, "sido": "부산광역시", "gu": "남구", "lat": 35.1326, "lon": 129.0839, "color": "hsl(177.6,82%,38%)", "jlat": 35.1326, "jlon": 129.0839}, {"manager": "전현주", "client": "삼환기업", "site": "삼환기업 울산방송복합시설", "addr": "울산 남구 옥동 651-2 일원", "guard": 3, "clean": 0, "prod": 0, "dispatch": 0, "safety": 0, "etc": 0, "sido": "울산광역시", "gu": "남구", "lat": 35.5437, "lon": 129.33, "color": "hsl(80.3,82%,38%)", "jlat": 35.5437, "jlon": 129.29313012344093}, {"manager": "전현주", "client": "한백건설", "site": "한백건설 ARA연구로", "addr": "경북 경주시 감포읍 나정질 관광단지2길 50-3", "guard": 2, "clean": 1, "prod": 0, "dispatch": 0, "safety": 0, "etc": 0, "sido": "경상북도", "gu": "경주시", "lat": 35.8562, "lon": 129.2247, "color": "hsl(278.0,72%,45%)", "jlat": 35.8562, "jlon": 129.2247}, {"manager": "전현주", "client": "두산에너빌리티", "site": "두산에너빌리티 창원트리븐", "addr": "경남 창원시 진해구 자은동 723 일원", "guard": 0, "clean": 1, "prod": 0, "dispatch": 0, "safety": 0, "etc": 1, "sido": "경상남도", "gu": "창원시", "lat": 35.228, "lon": 128.6811, "color": "hsl(145.2,62%,55%)", "jlat": 35.228, "jlon": 128.717825860058}, {"manager": "전현주", "client": "두산에너빌리티", "site": "두산에너빌리티 함안", "addr": "경남 함안군 군북면 유현리 1429-1", "guard": 0, "clean": 2, "prod": 0, "dispatch": 0, "safety": 0, "etc": 0, "sido": "경상남도", "gu": "함안군", "lat": 35.2725, "lon": 128.4062, "color": "hsl(145.2,62%,55%)", "jlat": 35.2725, "jlon": 128.4062}, {"manager": "전현주", "client": "SGC E&C", "site": "SGC E&C 창원신촌2구역", "addr": "경남 창원시 성산구 신촌동 34-1", "guard": 2, "clean": 0, "prod": 0, "dispatch": 0, "safety": 0, "etc": 0, "sido": "경상남도", "gu": "창원시", "lat": 35.228, "lon": 128.6811, "color": "hsl(20.1,82%,38%)", "jlat": 35.258, "jlon": 128.6811}, {"manager": "전현주", "client": "SGC E&C", "site": "SGC E&C 창원파티마", "addr": "경남 창원시 의창구 창이대로45", "guard": 0, "clean": 0, "prod": 0, "dispatch": 0, "safety": 0, "etc": 1, "sido": "경상남도", "gu": "창원시", "lat": 35.228, "lon": 128.6811, "color": "hsl(20.1,82%,38%)", "jlat": 35.228, "jlon": 128.64437413994196}, {"manager": "전현주", "client": "BS한양", "site": "BS한양 부산신항양곡부두", "addr": "부산 강서구 신항남로 507, 내트럭하우스 2층", "guard": 0, "clean": 1, "prod": 0, "dispatch": 0, "safety": 0, "etc": 0, "sido": "부산광역시", "gu": "강서구", "lat": 35.2124, "lon": 128.9807, "color": "hsl(0.0,72%,45%)", "jlat": 35.2124, "jlon": 129.01741880165466}, {"manager": "전현주", "client": "DL건설", "site": "DL건설 양산사송A7", "addr": "경남 양산시 동면 사송리 607-1", "guard": 1, "clean": 0, "prod": 0, "dispatch": 0, "safety": 0, "etc": 0, "sido": "경상남도", "gu": "양산시", "lat": 35.335, "lon": 129.1378, "color": "hsl(52.5,72%,45%)", "jlat": 35.354103020699505, "jlon": 129.10556960815052}, {"manager": "전현주", "client": "쌍용건설", "site": "쌍용건설 반얀트리해운대", "addr": "부산시 기장군 기장읍 기장해안로 370", "guard": 5, "clean": 0, "prod": 0, "dispatch": 0, "safety": 0, "etc": 0, "sido": "부산광역시", "gu": "기장군", "lat": 35.2444, "lon": 129.2122, "color": "hsl(342.9,82%,38%)", "jlat": 35.2444, "jlon": 129.2122}, {"manager": "전현주", "client": "계룡건설", "site": "계룡건설 부산BGF리테일", "addr": "부산시 강서구 구랑동 1280-5번지", "guard": 3, "clean": 1, "prod": 0, "dispatch": 0, "safety": 4, "etc": 0, "sido": "부산광역시", "gu": "강서구", "lat": 35.2124, "lon": 128.9807, "color": "hsl(210.1,72%,45%)", "jlat": 35.2424, "jlon": 128.9807}, {"manager": "전현주", "client": "계룡건설", "site": "계룡건설 부산쿠팡물류센터", "addr": "부산시 강서구 구랑동 1281-1번지", "guard": 4, "clean": 0, "prod": 0, "dispatch": 0, "safety": 0, "etc": 0, "sido": "부산광역시", "gu": "강서구", "lat": 35.2124, "lon": 128.9807, "color": "hsl(210.1,72%,45%)", "jlat": 35.2124, "jlon": 128.94398119834537}, {"manager": "전현주", "client": "계룡건설", "site": "계룡건설 창원교도소", "addr": "경남 창원시 마산회원구 내서읍 송평로 365-238", "guard": 1, "clean": 0, "prod": 0, "dispatch": 0, "safety": 0, "etc": 0, "sido": "경상남도", "gu": "창원시", "lat": 35.228, "lon": 128.6811, "color": "hsl(210.1,72%,45%)", "jlat": 35.198, "jlon": 128.6811}, {"manager": "전현주", "client": "계룡건설", "site": "계룡건설 양산사송B1", "addr": "경남 양산시 내송큰들로 106", "guard": 2, "clean": 0, "prod": 0, "dispatch": 0, "safety": 0, "etc": 0, "sido": "경상남도", "gu": "양산시", "lat": 35.335, "lon": 129.1378, "color": "hsl(210.1,72%,45%)", "jlat": 35.3158969793005, "jlon": 129.10556960815052}, {"manager": "전현주", "client": "계룡건설", "site": "계룡건설 양산사송A6", "addr": "경남 양산시 동면 사송리 414-2", "guard": 1, "clean": 0, "prod": 0, "dispatch": 0, "safety": 0, "etc": 0, "sido": "경상남도", "gu": "양산시", "lat": 35.335, "lon": 129.1378, "color": "hsl(210.1,72%,45%)", "jlat": 35.30409066322041, "jlon": 129.1501109142158}, {"manager": "이명규", "client": "모트라스", "site": "모트라스 화성공장", "addr": "경기 화성시 우정읍 남양만로 707", "guard": 7, "clean": 0, "prod": 0, "dispatch": 0, "safety": 0, "etc": 0, "sido": "경기도", "gu": "화성시", "lat": 37.1996, "lon": 126.8312, "color": "hsl(27.7,82%,38%)", "jlat": 37.16928911086754, "jlon": 126.80922981800114}, {"manager": "이명규", "client": "모트라스", "site": "모트라스 안양공장", "addr": "경기 안양시 만안구 박달로 337-53", "guard": 5, "clean": 0, "prod": 0, "dispatch": 0, "safety": 0, "etc": 0, "sido": "경기도", "gu": "안양시", "lat": 37.3943, "lon": 126.9568, "color": "hsl(27.7,82%,38%)", "jlat": 37.3943, "jlon": 126.9945607834927}, {"manager": "이명규", "client": "현대건설", "site": "현대건설 평택센트럴시티MH", "addr": "경기도 평택시 합정동 835", "guard": 0, "clean": 1, "prod": 0, "dispatch": 0, "safety": 0, "etc": 0, "sido": "경기도", "gu": "평택시", "lat": 36.9921, "lon": 127.1129, "color": "hsl(193.0,82%,38%)", "jlat": 36.9921, "jlon": 127.16611023739152}, {"manager": "이명규", "client": "대우건설", "site": "대우건설 평택화양", "addr": "경기도 평택시 현덕면 화양리 787-4", "guard": 4, "clean": 1, "prod": 0, "dispatch": 0, "safety": 0, "etc": 0, "sido": "경기도", "gu": "평택시", "lat": 36.9921, "lon": 127.1129, "color": "hsl(177.6,82%,38%)", "jlat": 37.019418473411676, "jlon": 127.15366140667082}, {"manager": "이명규", "client": "대우건설", "site": "대우건설 평택청북하늘빛호수공원", "addr": "경기도 평택시 청북읍 옥길리 1341", "guard": 0, "clean": 1, "prod": 0, "dispatch": 0, "safety": 0, "etc": 0, "sido": "경기도", "gu": "평택시", "lat": 36.9921, "lon": 127.1129, "color": "hsl(177.6,82%,38%)", "jlat": 37.03395432950302, "jlon": 127.12213986075626}, {"manager": "이명규", "client": "현대엔지니어링", "site": "현대엔지니어링 평택화양", "addr": "경기도 평택시 현덕면 운정리 6-21", "guard": 0, "clean": 1, "prod": 0, "dispatch": 0, "safety": 0, "etc": 0, "sido": "경기도", "gu": "평택시", "lat": 36.9921, "lon": 127.1129, "color": "hsl(23.0,72%,45%)", "jlat": 37.02890607966084, "jlon": 127.08629488130423}, {"manager": "이명규", "client": "스마트건설", "site": "스마트건설 스마트엘물류센터", "addr": "경기도 평택시 포승읍 석정리 869-2", "guard": 2, "clean": 1, "prod": 0, "dispatch": 0, "safety": 0, "etc": 2, "sido": "경기도", "gu": "평택시", "lat": 36.9921, "lon": 127.1129, "color": "hsl(100.3,62%,55%)", "jlat": 37.00663585609134, "jlon": 127.06289873257292}, {"manager": "이명규", "client": "현대엔지니어링", "site": "현대엔지니어링 컨버전센터추가치장장", "addr": "충청남도 당진시 고대면 성산리 1627", "guard": 0, "clean": 1, "prod": 0, "dispatch": 0, "safety": 0, "etc": 0, "sido": "충청남도", "gu": "당진시", "lat": 36.8895, "lon": 126.6293, "color": "hsl(23.0,72%,45%)", "jlat": 36.8895, "jlon": 126.66993542919407}, {"manager": "이명규", "client": "수산중공업", "site": "수산중공업 아산공장", "addr": "충청남도 아산시 음봉면 월암로 365", "guard": 0, "clean": 0, "prod": 0, "dispatch": 0, "safety": 0, "etc": 1, "sido": "충청남도", "gu": "아산시", "lat": 36.7898, "lon": 127.0018, "color": "hsl(322.8,72%,45%)", "jlat": 36.7898, "jlon": 127.06111286987354}, {"manager": "이명규", "client": "디와이덕양", "site": "디와이덕양 천안공장", "addr": "충남 천안시 서북구 2공단2로 105", "guard": 3, "clean": 0, "prod": 0, "dispatch": 0, "safety": 0, "etc": 0, "sido": "충청남도", "gu": "천안시", "lat": 36.8151, "lon": 127.1139, "color": "hsl(60.2,72%,45%)", "jlat": 36.8151, "jlon": 127.16698694504562}, {"manager": "이명규", "client": "모트라스", "site": "모트라스 아산공장", "addr": "충남 천안시 서북구 2공단2로 105", "guard": 5, "clean": 5, "prod": 0, "dispatch": 0, "safety": 0, "etc": 0, "sido": "충청남도", "gu": "천안시", "lat": 36.8151, "lon": 127.1139, "color": "hsl(27.7,82%,38%)", "jlat": 36.842418473411676, "jlon": 127.15456695925435}, {"manager": "이명규", "client": "모트라스", "site": "모트라스 아산2공장", "addr": "충청남도 아산시 인주면 인주산단로 177-91", "guard": 5, "clean": 3, "prod": 0, "dispatch": 0, "safety": 0, "etc": 0, "sido": "충청남도", "gu": "아산시", "lat": 36.7898, "lon": 127.0018, "color": "hsl(27.7,82%,38%)", "jlat": 36.81548043882914, "jlon": 127.05169716132347}, {"manager": "이명규", "client": "쌍용건설", "site": "쌍용건설 평택송화", "addr": "경기도 평택시 팽성읍 송화리 123", "guard": 3, "clean": 0, "prod": 0, "dispatch": 0, "safety": 0, "etc": 0, "sido": "경기도", "gu": "평택시", "lat": 36.9921, "lon": 127.1129, "color": "hsl(342.9,82%,38%)", "jlat": 36.97756414390866, "jlon": 127.06289873257292}, {"manager": "이명규", "client": "모트라스", "site": "모트라스 서산공장", "addr": "충남 서산시 음암면 음암로 140", "guard": 5, "clean": 0, "prod": 0, "dispatch": 0, "safety": 0, "etc": 0, "sido": "충청남도", "gu": "서산시", "lat": 36.7848, "lon": 126.4503, "color": "hsl(27.7,82%,38%)", "jlat": 36.7848, "jlon": 126.4846367892583}, {"manager": "이명규", "client": "대우건설", "site": "대우건설 장위6구역", "addr": "서울시 성북구 한천로662-8", "guard": 7, "clean": 1, "prod": 0, "dispatch": 0, "safety": 0, "etc": 0, "sido": "서울특별시", "gu": "성북구", "lat": 37.5894, "lon": 127.0167, "color": "hsl(177.6,82%,38%)", "jlat": 37.5894, "jlon": 127.05140458468443}, {"manager": "이명규", "client": "대우건설", "site": "대우건설 장위10구역", "addr": "서울특별시 성북구 장위동 74-79", "guard": 3, "clean": 1, "prod": 0, "dispatch": 0, "safety": 0, "etc": 0, "sido": "서울특별시", "gu": "성북구", "lat": 37.5894, "lon": 127.0167, "color": "hsl(177.6,82%,38%)", "jlat": 37.61321569860407, "jlon": 126.99934770765779}, {"manager": "이명규", "client": "계룡건설", "site": "계룡건설 충남국제테니스장", "addr": "충남 홍성군 홍북읍 신경리 2162", "guard": 2, "clean": 0, "prod": 0, "dispatch": 0, "safety": 1, "etc": 0, "sido": "충청남도", "gu": "홍성군", "lat": 36.6013, "lon": 126.6608, "color": "hsl(210.1,72%,45%)", "jlat": 36.6013, "jlon": 126.6608}, {"manager": "이명규", "client": "현대엔지니어링", "site": "현대엔지니어링 세종안성고속도로", "addr": "충남 천안 서북구 입장면 성진로 1139-19", "guard": 0, "clean": 1, "prod": 0, "dispatch": 0, "safety": 0, "etc": 0, "sido": "충청남도", "gu": "천안시", "lat": 36.8151, "lon": 127.1139, "color": "hsl(23.0,72%,45%)", "jlat": 36.85695432950302, "jlon": 127.12311845126507}, {"manager": "이명규", "client": "계룡건설", "site": "계룡건설 입장~진천도로건설", "addr": "경기도 안성시 서운면 산평리 4-8", "guard": 0, "clean": 1, "prod": 0, "dispatch": 0, "safety": 0, "etc": 0, "sido": "경기도", "gu": "안성시", "lat": 37.008, "lon": 127.2797, "color": "hsl(210.1,72%,45%)", "jlat": 37.008, "jlon": 127.31413735429544}, {"manager": "이명규", "client": "씨알케이", "site": "씨알케이 예산", "addr": "충남 예산군 고덕면 호음리 928", "guard": 3, "clean": 2, "prod": 0, "dispatch": 0, "safety": 0, "etc": 0, "sido": "충청남도", "gu": "예산군", "lat": 36.6822, "lon": 126.8449, "color": "hsl(120.4,72%,45%)", "jlat": 36.6822, "jlon": 126.8449}, {"manager": "이명규", "client": "대우건설", "site": "대우건설 당진항만기지", "addr": "충남 당진시 석문면 산단8로 60\n(충남 당진시 석문면 통정리 1600)", "guard": 0, "clean": 1, "prod": 0, "dispatch": 0, "safety": 0, "etc": 0, "sido": "충청남도", "gu": "당진시", "lat": 36.8895, "lon": 126.6293, "color": "hsl(177.6,82%,38%)", "jlat": 36.92040933677959, "jlon": 126.64185703819469}, {"manager": "이명규", "client": "현대엔지니어링", "site": "현대엔지니어링 당진(제철소)토목", "addr": "충남 당진시 송산면 가곡리 38-40", "guard": 1, "clean": 1, "prod": 0, "dispatch": 0, "safety": 0, "etc": 0, "sido": "충청남도", "gu": "당진시", "lat": 36.8895, "lon": 126.6293, "color": "hsl(23.0,72%,45%)", "jlat": 36.9086030206995, "jlon": 126.59642524720827}, {"manager": "이명규", "client": "현대엔지니어링", "site": "현대엔지니어링 대미오산통신소미군기지", "addr": "경기 평택시 신장동 459-2 모린게이트", "guard": 0, "clean": 1, "prod": 0, "dispatch": 0, "safety": 0, "etc": 0, "sido": "경기도", "gu": "평택시", "lat": 36.9921, "lon": 127.1129, "color": "hsl(23.0,72%,45%)", "jlat": 36.95529392033916, "jlon": 127.08629488130423}, {"manager": "이명규", "client": "현대엔지니어링", "site": "현대엔지니어링 대산", "addr": "충남 서산시 대산읍 평신2로 182", "guard": 0, "clean": 2, "prod": 0, "dispatch": 0, "safety": 0, "etc": 0, "sido": "충청남도", "gu": "서산시", "lat": 36.7848, "lon": 126.4503, "color": "hsl(23.0,72%,45%)", "jlat": 36.80861569860407, "jlon": 126.43313160537085}, {"manager": "이명규", "client": "현대산업개발", "site": "현대산업개발 서산센트럴아이파크", "addr": "충남 서산시 석림동 528-1", "guard": 3, "clean": 0, "prod": 0, "dispatch": 0, "safety": 0, "etc": 0, "sido": "충청남도", "gu": "서산시", "lat": 36.7848, "lon": 126.4503, "color": "hsl(108.0,62%,55%)", "jlat": 36.76098430139592, "jlon": 126.43313160537085}, {"manager": "이명규", "client": "현대산업개발", "site": "현대산업개발 천안레이크시티 6단지", "addr": "충남 천안시 서북구 성성동 45-11", "guard": 4, "clean": 0, "prod": 0, "dispatch": 0, "safety": 0, "etc": 0, "sido": "충청남도", "gu": "천안시", "lat": 36.8151, "lon": 127.1139, "color": "hsl(108.0,62%,55%)", "jlat": 36.85190607966084, "jlon": 127.0873565274772}, {"manager": "이명규", "client": "신세계건설", "site": "신세계건설 서산당진도로", "addr": "충남 당진시 면천읍 성상리69-1", "guard": 0, "clean": 1, "prod": 0, "dispatch": 0, "safety": 0, "etc": 0, "sido": "충청남도", "gu": "당진시", "lat": 36.8895, "lon": 126.6293, "color": "hsl(67.9,72%,45%)", "jlat": 36.870396979300494, "jlon": 126.59642524720827}, {"manager": "이명규", "client": "르그랑코리아", "site": "르그랑코리아 본사", "addr": "경기 평택시 포승읍 평택항로268번길 179", "guard": 0, "clean": 1, "prod": 0, "dispatch": 0, "safety": 0, "etc": 0, "sido": "경기도", "gu": "평택시", "lat": 36.9921, "lon": 127.1129, "color": "hsl(250.2,62%,55%)", "jlat": 36.95024567049698, "jlon": 127.12213986075626}, {"manager": "이명규", "client": "비엠아이", "site": "비엠아이 본사", "addr": "충남 아산시 선장면 삽교천로 50", "guard": 4, "clean": 4, "prod": 0, "dispatch": 0, "safety": 0, "etc": 0, "sido": "충청남도", "gu": "아산시", "lat": 36.7898, "lon": 127.0018, "color": "hsl(302.7,62%,55%)", "jlat": 36.833007519779336, "jlon": 127.0264394566097}, {"manager": "이명규", "client": "계룡건설", "site": "계룡건설 천안오룡경기장", "addr": "충남 천안시 동남구 성황로 121", "guard": 2, "clean": 1, "prod": 0, "dispatch": 0, "safety": 4, "etc": 2, "sido": "충청남도", "gu": "천안시", "lat": 36.8151, "lon": 127.1139, "color": "hsl(210.1,72%,45%)", "jlat": 36.82963585609134, "jlon": 127.06401458948056}, {"manager": "이명규", "client": "계룡건설", "site": "계룡건설 충남국제전시컨벤션센터", "addr": "충남 천안시 서북구 불당동 562-5", "guard": 3, "clean": 2, "prod": 0, "dispatch": 0, "safety": 4, "etc": 0, "sido": "충청남도", "gu": "천안시", "lat": 36.8151, "lon": 127.1139, "color": "hsl(210.1,72%,45%)", "jlat": 36.80056414390866, "jlon": 127.06401458948056}, {"manager": "이명규", "client": "계룡건설", "site": "계룡건설 천안역세권도시재생혁신지구", "addr": "충남 천안시 서북구 서부역9로 38 일원", "guard": 2, "clean": 0, "prod": 0, "dispatch": 0, "safety": 0, "etc": 0, "sido": "충청남도", "gu": "천안시", "lat": 36.8151, "lon": 127.1139, "color": "hsl(210.1,72%,45%)", "jlat": 36.77829392033916, "jlon": 127.0873565274772}, {"manager": "이명규", "client": "계룡건설", "site": "계룡건설 석문국가산단", "addr": "충청남도 당진시 고대면 성산리 1627", "guard": 1, "clean": 0, "prod": 0, "dispatch": 0, "safety": 0, "etc": 0, "sido": "충청남도", "gu": "당진시", "lat": 36.8895, "lon": 126.6293, "color": "hsl(210.1,72%,45%)", "jlat": 36.858590663220404, "jlon": 126.64185703819469}, {"manager": "이명규", "client": "포스코E&C", "site": "포스코E&C 아산탕정지구2BL", "addr": "충남 아산시 탕정면 이순신대로 638-3", "guard": 4, "clean": 2, "prod": 0, "dispatch": 0, "safety": 0, "etc": 7, "sido": "충청남도", "gu": "아산시", "lat": 36.7898, "lon": 127.0018, "color": "hsl(140.4,82%,38%)", "jlat": 36.83681651848934, "jlon": 126.99335889851642}, {"manager": "이명규", "client": "대우건설", "site": "대우건설 탕정푸르지오", "addr": "충남 아산시 탕정면 갈산리 625-8", "guard": 4, "clean": 1, "prod": 0, "dispatch": 0, "safety": 0, "etc": 2, "sido": "충청남도", "gu": "아산시", "lat": 36.7898, "lon": 127.0018, "color": "hsl(177.6,82%,38%)", "jlat": 36.82569810478183, "jlon": 126.96295833050222}, {"manager": "이명규", "client": "현대엔지니어링", "site": "현대엔지니어링 아산모종(2차)블랑루체", "addr": "충남 아산시 모종동 197", "guard": 0, "clean": 1, "prod": 0, "dispatch": 0, "safety": 0, "etc": 0, "sido": "충청남도", "gu": "아산시", "lat": 36.7898, "lon": 127.0018, "color": "hsl(23.0,72%,45%)", "jlat": 36.80318229644997, "jlon": 126.94488971811143}, {"manager": "이명규", "client": "현대스틸산업", "site": "현대스틸산업 천안공장", "addr": "충남 천안시 서북구 성거읍 천흥8길 18-9", "guard": 0, "clean": 0, "prod": 0, "dispatch": 0, "safety": 0, "etc": 2, "sido": "충청남도", "gu": "천안시", "lat": 36.8151, "lon": 127.1139, "color": "hsl(245.5,82%,38%)", "jlat": 36.77324567049698, "jlon": 127.12311845126507}, {"manager": "이명규", "client": "포스코E&C", "site": "포스코E&C 아산탕정지구부지조성공사", "addr": "충남 아산시 탕정면 매곡리 1236", "guard": 1, "clean": 1, "prod": 0, "dispatch": 0, "safety": 0, "etc": 1, "sido": "충청남도", "gu": "아산시", "lat": 36.7898, "lon": 127.0018, "color": "hsl(140.4,82%,38%)", "jlat": 36.77641770355003, "jlon": 126.94488971811143}, {"manager": "안상현", "client": "현대건설", "site": "현대건설 흑석9구역", "addr": "서울특별시 동작구 서달로10길 10", "guard": 6, "clean": 0, "prod": 0, "dispatch": 0, "safety": 0, "etc": 0, "sido": "서울특별시", "gu": "동작구", "lat": 37.5124, "lon": 126.9393, "color": "hsl(193.0,82%,38%)", "jlat": 37.5124, "jlon": 126.97081704498346}, {"manager": "안상현", "client": "계룡건설", "site": "계룡건설 마곡R&D센터", "addr": "서울시 강서구 마곡동783-2", "guard": 2, "clean": 1, "prod": 0, "dispatch": 0, "safety": 2, "etc": 0, "sido": "서울특별시", "gu": "강서구", "lat": 37.5509, "lon": 126.8495, "color": "hsl(210.1,72%,45%)", "jlat": 37.5509, "jlon": 126.88418664999683}, {"manager": "안상현", "client": "계룡건설", "site": "계룡건설 송파", "addr": "서울시 송파구 가락동 162", "guard": 3, "clean": 0, "prod": 0, "dispatch": 0, "safety": 0, "etc": 0, "sido": "서울특별시", "gu": "송파구", "lat": 37.5145, "lon": 127.1059, "color": "hsl(210.1,72%,45%)", "jlat": 37.5145, "jlon": 127.146873311356}, {"manager": "안상현", "client": "금강주택", "site": "금강주택 마곡지구16단지", "addr": "서울 강서구 마곡동 753-9", "guard": 3, "clean": 0, "prod": 0, "dispatch": 0, "safety": 0, "etc": 0, "sido": "서울특별시", "gu": "강서구", "lat": 37.5509, "lon": 126.8495, "color": "hsl(347.6,62%,55%)", "jlat": 37.574715698604074, "jlon": 126.8321566750016}, {"manager": "안상현", "client": "두산건설", "site": "두산건설 개봉림괄", "addr": "서울시 구로구 개봉동199-4", "guard": 3, "clean": 0, "prod": 0, "dispatch": 0, "safety": 0, "etc": 0, "sido": "서울특별시", "gu": "구로구", "lat": 37.4954, "lon": 126.8874, "color": "hsl(7.7,72%,45%)", "jlat": 37.4954, "jlon": 126.9189098692876}, {"manager": "안상현", "client": "쌍용건설", "site": "쌍용건설 63빌딩", "addr": "서울시 영등포구63로50", "guard": 2, "clean": 0, "prod": 0, "dispatch": 0, "safety": 0, "etc": 0, "sido": "서울특별시", "gu": "영등포구", "lat": 37.5264, "lon": 126.8963, "color": "hsl(342.9,82%,38%)", "jlat": 37.5264, "jlon": 126.8963}, {"manager": "안상현", "client": "제니엘빌딩", "site": "제니엘빌딩", "addr": "서울시 서초구 효령로402", "guard": 2, "clean": 1, "prod": 0, "dispatch": 0, "safety": 0, "etc": 0, "sido": "서울특별시", "gu": "서초구", "lat": 37.4837, "lon": 127.0324, "color": "hsl(172.9,72%,45%)", "jlat": 37.4837, "jlon": 127.08910888161292}, {"manager": "안상현", "client": "동선빌딩", "site": "동선빌딩 대치동", "addr": "서울 강남구 대치동 1021-8", "guard": 2, "clean": 1, "prod": 0, "dispatch": 0, "safety": 0, "etc": 0, "sido": "서울특별시", "gu": "강남구", "lat": 37.5172, "lon": 127.0473, "color": "hsl(92.7,62%,55%)", "jlat": 37.5172, "jlon": 127.09773051545024}, {"manager": "안상현", "client": "현대산업개발", "site": "현대산업개발 대치동M/H", "addr": "서울 강남구 영동대로 430", "guard": 0, "clean": 0, "prod": 0, "dispatch": 0, "safety": 0, "etc": 1, "sido": "서울특별시", "gu": "강남구", "lat": 37.5172, "lon": 127.0473, "color": "hsl(108.0,62%,55%)", "jlat": 37.54548427124747, "jlon": 127.0829597594536}, {"manager": "안상현", "client": "현대엔지니어링", "site": "현대엔지니어링 상도동", "addr": "서울시 동작구 상도로 207", "guard": 0, "clean": 1, "prod": 0, "dispatch": 0, "safety": 0, "etc": 0, "sido": "서울특별시", "gu": "동작구", "lat": 37.5124, "lon": 126.9393, "color": "hsl(23.0,72%,45%)", "jlat": 37.5124, "jlon": 126.90778295501654}, {"manager": "안상현", "client": "현대엔지니어링", "site": "현대엔지니어링 현대자동차양재사옥", "addr": "서울시 서초구 헌릉로12", "guard": 0, "clean": 1, "prod": 0, "dispatch": 0, "safety": 0, "etc": 1, "sido": "서울특별시", "gu": "서초구", "lat": 37.4837, "lon": 127.0324, "color": "hsl(23.0,72%,45%)", "jlat": 37.51015033635316, "jlon": 127.07827844895685}, {"manager": "안상현", "client": "대우건설", "site": "대우건설 동부간선영동대로", "addr": "서울시 강남구 역삼로 107길 20-41", "guard": 0, "clean": 2, "prod": 0, "dispatch": 0, "safety": 0, "etc": 1, "sido": "서울특별시", "gu": "강남구", "lat": 37.5172, "lon": 127.0473, "color": "hsl(177.6,82%,38%)", "jlat": 37.5572, "jlon": 127.0473}, {"manager": "안상현", "client": "대우건설", "site": "대우건설 용인원클러스터1단지", "addr": "경기도 용인시 처인구 남동 산126-13번지(현장)", "guard": 4, "clean": 2, "prod": 0, "dispatch": 0, "safety": 0, "etc": 1, "sido": "경기도", "gu": "용인시", "lat": 37.2411, "lon": 127.1776, "color": "hsl(177.6,82%,38%)", "jlat": 37.270418680592556, "jlon": 127.20696940658434}, {"manager": "안상현", "client": "대우건설", "site": "대우건설 용인은화삼화지구", "addr": "경기도 용인시 처인구 남동 388-3(사무실)", "guard": 0, "clean": 1, "prod": 0, "dispatch": 0, "safety": 0, "etc": 1, "sido": "경기도", "gu": "용인시", "lat": 37.2411, "lon": 127.1776, "color": "hsl(177.6,82%,38%)", "jlat": 37.27765979670682, "jlon": 127.1671181801476}, {"manager": "안상현", "client": "대우건설", "site": "대우건설 용인양지", "addr": "경기도 용인시 처인구 남동 산126-13번지(현장)", "guard": 2, "clean": 1, "prod": 0, "dispatch": 0, "safety": 0, "etc": 1, "sido": "경기도", "gu": "용인시", "lat": 37.2411, "lon": 127.1776, "color": "hsl(177.6,82%,38%)", "jlat": 37.25737064021691, "jlon": 127.13515997784988}, {"manager": "안상현", "client": "계룡건설", "site": "계룡건설 삼정지구2BL", "addr": "충청북도 음성군 대소면 삼정리 608-3", "guard": 2, "clean": 0, "prod": 0, "dispatch": 0, "safety": 2, "etc": 0, "sido": "충청북도", "gu": "음성군", "lat": 36.9397, "lon": 127.69, "color": "hsl(210.1,72%,45%)", "jlat": 36.9397, "jlon": 127.72440646307815}, {"manager": "안상현", "client": "계룡건설", "site": "계룡건설 삼정지구3BL", "addr": "충청북도 음성군 대소면 삼정리 608-3", "guard": 2, "clean": 0, "prod": 0, "dispatch": 0, "safety": 1, "etc": 0, "sido": "충청북도", "gu": "음성군", "lat": 36.9397, "lon": 127.69, "color": "hsl(210.1,72%,45%)", "jlat": 36.96351569860408, "jlon": 127.67279676846093}, {"manager": "안상현", "client": "원건설", "site": "원건설 원봉공원", "addr": "충북 청주시 용암동 산222번지 일원", "guard": 3, "clean": 3, "prod": 0, "dispatch": 0, "safety": 4, "etc": 0, "sido": "충청북도", "gu": "청주시", "lat": 36.6424, "lon": 127.489, "color": "hsl(35.4,82%,38%)", "jlat": 36.6424, "jlon": 127.5388519374207}, {"manager": "안상현", "client": "원건설", "site": "원건설 청주S3", "addr": "충북 청주시 흥덕구 문암동 산28-3", "guard": 2, "clean": 0, "prod": 0, "dispatch": 0, "safety": 2, "etc": 2, "sido": "충청북도", "gu": "청주시", "lat": 36.6424, "lon": 127.489, "color": "hsl(35.4,82%,38%)", "jlat": 36.67068427124747, "jlon": 127.52425064300546}, {"manager": "안상현", "client": "두진건설", "site": "두진건설 청주S4", "addr": "충북 청주시 흥덕구 송절동 515", "guard": 1, "clean": 0, "prod": 0, "dispatch": 0, "safety": 0, "etc": 0, "sido": "충청북도", "gu": "청주시", "lat": 36.6424, "lon": 127.489, "color": "hsl(282.7,82%,38%)", "jlat": 36.6824, "jlon": 127.489}, {"manager": "안상현", "client": "스마트라이프", "site": "스마트라이프 진천풍림아이원아파트", "addr": "충북 진천군 진천읍 교성리 584", "guard": 6, "clean": 0, "prod": 0, "dispatch": 0, "safety": 0, "etc": 0, "sido": "충청북도", "gu": "진천군", "lat": 36.8556, "lon": 127.4356, "color": "hsl(237.8,82%,38%)", "jlat": 36.8556, "jlon": 127.4356}, {"manager": "안상현", "client": "현대엔지니어링", "site": "현대엔지니어링 오송역", "addr": "충청북도 청주시 흥덕구 오송읍 오송리 179-3", "guard": 0, "clean": 1, "prod": 0, "dispatch": 0, "safety": 0, "etc": 0, "sido": "충청북도", "gu": "청주시", "lat": 36.6424, "lon": 127.489, "color": "hsl(23.0,72%,45%)", "jlat": 36.67068427124747, "jlon": 127.45374935699455}, {"manager": "안상현", "client": "현대엔지니어링", "site": "현대엔지니어링 충북내륙화도로", "addr": "충북 음성군 충도리 1106", "guard": 0, "clean": 1, "prod": 0, "dispatch": 0, "safety": 0, "etc": 0, "sido": "충청북도", "gu": "음성군", "lat": 36.9397, "lon": 127.69, "color": "hsl(23.0,72%,45%)", "jlat": 36.91588430139593, "jlon": 127.67279676846093}, {"manager": "안상현", "client": "계룡건설", "site": "계룡건설 충주골프장", "addr": "충청북도 충주시 앙성면 단암길 3", "guard": 0, "clean": 0, "prod": 0, "dispatch": 0, "safety": 0, "etc": 1, "sido": "충청북도", "gu": "충주시", "lat": 36.991, "lon": 127.9259, "color": "hsl(210.1,72%,45%)", "jlat": 36.991, "jlon": 127.96032965565482}, {"manager": "안상현", "client": "대우건설", "site": "대우건설 신영지웰푸르지오", "addr": "충북 청주시 흥덕구 송화로 229", "guard": 0, "clean": 0, "prod": 0, "dispatch": 0, "safety": 0, "etc": 1, "sido": "충청북도", "gu": "청주시", "lat": 36.6424, "lon": 127.489, "color": "hsl(177.6,82%,38%)", "jlat": 36.6424, "jlon": 127.4391480625793}, {"manager": "안상현", "client": "신세계건설", "site": "신세계건설 율량고가차도", "addr": "충북 청주시 청원구 율량동 670-1", "guard": 0, "clean": 1, "prod": 0, "dispatch": 0, "safety": 0, "etc": 1, "sido": "충청북도", "gu": "청주시", "lat": 36.6424, "lon": 127.489, "color": "hsl(67.9,72%,45%)", "jlat": 36.61411572875254, "jlon": 127.45374935699455}, {"manager": "안상현", "client": "계룡건설", "site": "계룡건설 대전효자", "addr": "대전시 대덕구 읍내동 240번지 일원", "guard": 1, "clean": 0, "prod": 0, "dispatch": 0, "safety": 0, "etc": 0, "sido": "대전광역시", "gu": "대덕구", "lat": 36.3465, "lon": 127.4155, "color": "hsl(210.1,72%,45%)", "jlat": 36.3465, "jlon": 127.4155}, {"manager": "안상현", "client": "계룡건설", "site": "계룡건설 세종5-1,9BL", "addr": "세종특별자치시 합강동 57", "guard": 2, "clean": 1, "prod": 0, "dispatch": 0, "safety": 0, "etc": 0, "sido": "세종특별자치시", "gu": null, "lat": 36.4801, "lon": 127.289, "color": "hsl(210.1,72%,45%)", "jlat": 36.4801, "jlon": 127.32631049039838}, {"manager": "안상현", "client": "계룡건설", "site": "계룡건설 세종5-1,5BL", "addr": "세종특별자치시 합강동 산39", "guard": 2, "clean": 1, "prod": 0, "dispatch": 0, "safety": 5, "etc": 0, "sido": "세종특별자치시", "gu": null, "lat": 36.4801, "lon": 127.289, "color": "hsl(210.1,72%,45%)", "jlat": 36.5101, "jlon": 127.289}, {"manager": "안상현", "client": "계룡건설", "site": "계룡건설 논산문화교육원", "addr": "충남 논산시 상월면 석종리 산23-26", "guard": 3, "clean": 1, "prod": 0, "dispatch": 0, "safety": 2, "etc": 0, "sido": "충청남도", "gu": "논산시", "lat": 36.1871, "lon": 127.0987, "color": "hsl(210.1,72%,45%)", "jlat": 36.1871, "jlon": 127.0987}, {"manager": "안상현", "client": "계룡건설", "site": "계룡건설 대전방위사업청사", "addr": "대전 서구 청사로 189", "guard": 4, "clean": 0, "prod": 0, "dispatch": 0, "safety": 2, "etc": 0, "sido": "대전광역시", "gu": "서구", "lat": 36.3555, "lon": 127.3838, "color": "hsl(210.1,72%,45%)", "jlat": 36.3555, "jlon": 127.42105067905881}, {"manager": "안상현", "client": "대우건설", "site": "대우건설 대전관저", "addr": "대전광역시 서구 가수원로 91-4, 201호", "guard": 3, "clean": 1, "prod": 0, "dispatch": 0, "safety": 0, "etc": 0, "sido": "대전광역시", "gu": "서구", "lat": 36.3555, "lon": 127.3838, "color": "hsl(177.6,82%,38%)", "jlat": 36.3855, "jlon": 127.3838}, {"manager": "안상현", "client": "현대엔지니어링", "site": "현대엔지니어링 대전도마변동", "addr": "대전광역시 서구 가장동 37-13", "guard": 3, "clean": 1, "prod": 0, "dispatch": 0, "safety": 0, "etc": 0, "sido": "대전광역시", "gu": "서구", "lat": 36.3555, "lon": 127.3838, "color": "hsl(23.0,72%,45%)", "jlat": 36.3555, "jlon": 127.34654932094118}, {"manager": "안상현", "client": "현대엔지니어링", "site": "현대엔지니어링 세종호남고객센터", "addr": "세종시 아름동 1313 정원타워 503", "guard": 0, "clean": 1, "prod": 0, "dispatch": 0, "safety": 0, "etc": 0, "sido": "세종특별자치시", "gu": null, "lat": 36.4801, "lon": 127.289, "color": "hsl(23.0,72%,45%)", "jlat": 36.4801, "jlon": 127.25168950960162}, {"manager": "안상현", "client": "롯데건설", "site": "롯데건설 세종", "addr": "세종특별자치시 한별동 산42", "guard": 0, "clean": 0, "prod": 0, "dispatch": 0, "safety": 0, "etc": 1, "sido": "세종특별자치시", "gu": null, "lat": 36.4801, "lon": 127.289, "color": "hsl(112.7,72%,45%)", "jlat": 36.4501, "jlon": 127.289}, {"manager": "안상현", "client": "포스코E&C", "site": "포스코E&C 대전마케팅센터", "addr": "대전시 중구 오류로 31, 220호", "guard": 0, "clean": 1, "prod": 0, "dispatch": 0, "safety": 0, "etc": 0, "sido": "대전광역시", "gu": "중구", "lat": 36.3253, "lon": 127.4212, "color": "hsl(140.4,82%,38%)", "jlat": 36.3253, "jlon": 127.45533321780256}, {"manager": "안상현", "client": "포스코E&C", "site": "포스코E&C 대전중부권센터", "addr": "대전시 중구 오류로 31, 201호", "guard": 0, "clean": 1, "prod": 0, "dispatch": 0, "safety": 0, "etc": 0, "sido": "대전광역시", "gu": "중구", "lat": 36.3253, "lon": 127.4212, "color": "hsl(140.4,82%,38%)", "jlat": 36.34911569860407, "jlon": 127.40413339109871}, {"manager": "안상현", "client": "블루산업개발", "site": "블루산업개발", "addr": "경기 평택시 진위면 서탄로 9", "guard": 3, "clean": 2, "prod": 0, "dispatch": 0, "safety": 0, "etc": 2, "sido": "경기도", "gu": "평택시", "lat": 36.9921, "lon": 127.1129, "color": "hsl(165.2,72%,45%)", "jlat": 36.964781526588325, "jlon": 127.15366140667082}, {"manager": "김현수", "client": "현대모비스", "site": "현대모비스 전북", "addr": "전북 김제시 백구면 반월리 584", "guard": 3, "clean": 3, "prod": 0, "dispatch": 0, "safety": 0, "etc": 0, "sido": "전라북도", "gu": "김제시", "lat": 35.8036, "lon": 126.8809, "color": "hsl(330.5,72%,45%)", "jlat": 35.8036, "jlon": 126.8809}, {"manager": "김현수", "client": "모트라스", "site": "모트라스 광주공장", "addr": "광주 광산구 진곡산단중앙로 45", "guard": 5, "clean": 0, "prod": 0, "dispatch": 0, "safety": 0, "etc": 0, "sido": "광주광역시", "gu": "광산구", "lat": 35.1397, "lon": 126.7936, "color": "hsl(27.7,82%,38%)", "jlat": 35.1397, "jlon": 126.7936}, {"manager": "김현수", "client": "현대엔지니어링", "site": "현대엔지니어링 중외공원", "addr": "광주 북구 매곡동 산131-1", "guard": 1, "clean": 1, "prod": 0, "dispatch": 0, "safety": 0, "etc": 0, "sido": "광주광역시", "gu": "북구", "lat": 35.1746, "lon": 126.912, "color": "hsl(23.0,72%,45%)", "jlat": 35.1746, "jlon": 126.94258476760515}, {"manager": "김현수", "client": "현대엔지니어링", "site": "현대엔지니어링 무안고속철", "addr": "전남 무안군 청계면 구로리 180-1", "guard": 0, "clean": 1, "prod": 0, "dispatch": 0, "safety": 0, "etc": 0, "sido": "전라남도", "gu": "무안군", "lat": 34.9903, "lon": 126.4816, "color": "hsl(23.0,72%,45%)", "jlat": 34.9903, "jlon": 126.4816}, {"manager": "김현수", "client": "현대엔지니어링", "site": "현대엔지니어링 첨단3공구", "addr": "전남 장성군 남면 삼태리 859-1, 2층", "guard": 0, "clean": 1, "prod": 0, "dispatch": 0, "safety": 0, "etc": 0, "sido": "전라남도", "gu": "장성군", "lat": 35.3018, "lon": 126.7847, "color": "hsl(23.0,72%,45%)", "jlat": 35.3018, "jlon": 126.7847}, {"manager": "김현수", "client": "대우건설", "site": "대우건설 군산미군기지", "addr": "전북 군산시 옥서면 옥봉들3길 10", "guard": 0, "clean": 1, "prod": 0, "dispatch": 0, "safety": 0, "etc": 0, "sido": "전라북도", "gu": "군산시", "lat": 35.9676, "lon": 126.7369, "color": "hsl(177.6,82%,38%)", "jlat": 35.9676, "jlon": 126.77087791498418}, {"manager": "김현수", "client": "현대엔지니어링", "site": "현대엔지니어링 광주제네시스", "addr": "광주 서구 무진대로 950(현대자동차광주지점)", "guard": 0, "clean": 1, "prod": 0, "dispatch": 0, "safety": 0, "etc": 0, "sido": "광주광역시", "gu": "서구", "lat": 35.1519, "lon": 126.8899, "color": "hsl(23.0,72%,45%)", "jlat": 35.1519, "jlon": 126.8899}, {"manager": "김현수", "client": "현대산업개발", "site": "현대산업개발 익산", "addr": "전북 익산시 궁동로 177", "guard": 3, "clean": 0, "prod": 0, "dispatch": 0, "safety": 0, "etc": 0, "sido": "전라북도", "gu": "익산시", "lat": 35.9483, "lon": 126.9575, "color": "hsl(108.0,62%,55%)", "jlat": 35.9483, "jlon": 126.9575}, {"manager": "김현수", "client": "신세계건설", "site": "신세계건설 전주육상", "addr": "전북 전주시 덕진구 장동 545-1", "guard": 2, "clean": 1, "prod": 0, "dispatch": 0, "safety": 0, "etc": 1, "sido": "전라북도", "gu": "전주시", "lat": 35.8242, "lon": 127.148, "color": "hsl(67.9,72%,45%)", "jlat": 35.8242, "jlon": 127.17883311020866}, {"manager": "김현수", "client": "계룡건설", "site": "계룡건설 전주역사", "addr": "전북 전주시 덕진구 동부대로 680", "guard": 2, "clean": 0, "prod": 0, "dispatch": 0, "safety": 0, "etc": 0, "sido": "전라북도", "gu": "전주시", "lat": 35.8242, "lon": 127.148, "color": "hsl(210.1,72%,45%)", "jlat": 35.8242, "jlon": 127.11716688979133}, {"manager": "김현수", "client": "현대엔지니어링", "site": "현대엔지니어링 전주현대차", "addr": "전북 완주군 봉동읍 완주산단5로 163", "guard": 0, "clean": 2, "prod": 0, "dispatch": 0, "safety": 0, "etc": 0, "sido": "전라북도", "gu": "완주군", "lat": 35.9046, "lon": 127.1621, "color": "hsl(23.0,72%,45%)", "jlat": 35.9046, "jlon": 127.1621}, {"manager": "김현수", "client": "SGC E&C", "site": "SGC E&C 광주용두동", "addr": "광주 북구 하서로 434 2층", "guard": 1, "clean": 1, "prod": 0, "dispatch": 0, "safety": 0, "etc": 1, "sido": "광주광역시", "gu": "북구", "lat": 35.1746, "lon": 126.912, "color": "hsl(20.1,82%,38%)", "jlat": 35.1746, "jlon": 126.88141523239486}, {"manager": "김현수", "client": "계룡건설", "site": "계룡건설 군산", "addr": "전북 군산시 가도2길 27-8 3층", "guard": 0, "clean": 1, "prod": 0, "dispatch": 0, "safety": 0, "etc": 0, "sido": "전라북도", "gu": "군산시", "lat": 35.9676, "lon": 126.7369, "color": "hsl(210.1,72%,45%)", "jlat": 35.99141569860407, "jlon": 126.71991104250792}, {"manager": "김현수", "client": "계룡건설", "site": "계룡건설 미아", "addr": "서울시 강북구 미아동 194-2/195", "guard": 2, "clean": 1, "prod": 0, "dispatch": 0, "safety": 0, "etc": 0, "sido": "서울특별시", "gu": "강북구", "lat": 37.6396, "lon": 127.0257, "color": "hsl(210.1,72%,45%)", "jlat": 37.6396, "jlon": 127.0257}, {"manager": "김현수", "client": "현대건설", "site": "현대건설 방배5구역", "addr": "서울 서초구 방배동 961-12", "guard": 8, "clean": 0, "prod": 0, "dispatch": 0, "safety": 0, "etc": 0, "sido": "서울특별시", "gu": "서초구", "lat": 37.4837, "lon": 127.0324, "color": "hsl(193.0,82%,38%)", "jlat": 37.52649754323328, "jlon": 127.04992400815038}, {"manager": "김현수", "client": "현대건설", "site": "현대건설 반포디에이치", "addr": "서울특별시 서초구 신반포로3길 18", "guard": 8, "clean": 0, "prod": 0, "dispatch": 0, "safety": 0, "etc": 0, "sido": "서울특별시", "gu": "서초구", "lat": 37.4837, "lon": 127.0324, "color": "hsl(193.0,82%,38%)", "jlat": 37.52649754323328, "jlon": 127.0148759918496}, {"manager": "김현수", "client": "포스코E&C", "site": "포스코E&C 서리풀남측", "addr": "서울특별시 서초구 서초동 1005-6", "guard": 4, "clean": 2, "prod": 0, "dispatch": 0, "safety": 0, "etc": 4, "sido": "서울특별시", "gu": "서초구", "lat": 37.4837, "lon": 127.0324, "color": "hsl(140.4,82%,38%)", "jlat": 37.51015033635316, "jlon": 126.98652155104314}, {"manager": "김현수", "client": "포스코E&C", "site": "포스코E&C 서리풀북측", "addr": "서울특별시 서초구 서초동 1005-9", "guard": 3, "clean": 1, "prod": 0, "dispatch": 0, "safety": 0, "etc": 3, "sido": "서울특별시", "gu": "서초구", "lat": 37.4837, "lon": 127.0324, "color": "hsl(140.4,82%,38%)", "jlat": 37.4837, "jlon": 126.97569111838708}, {"manager": "김현수", "client": "모트라스", "site": "모트라스 본사", "addr": "충청남도 아산시 배방읍 장제리 1791", "guard": 3, "clean": 3, "prod": 0, "dispatch": 0, "safety": 0, "etc": 1, "sido": "충청남도", "gu": "아산시", "lat": 36.7898, "lon": 127.0018, "color": "hsl(27.7,82%,38%)", "jlat": 36.75390189521817, "jlon": 126.96295833050222}, {"manager": "김현수", "client": "H그린파워", "site": "H그린파워 동충주공장", "addr": "충북 충주시 동충주산단1길 37", "guard": 5, "clean": 5, "prod": 0, "dispatch": 0, "safety": 0, "etc": 4, "sido": "충청북도", "gu": "충주시", "lat": 36.991, "lon": 127.9259, "color": "hsl(327.5,82%,38%)", "jlat": 37.014815698604075, "jlon": 127.9086851721726}, {"manager": "김현수", "client": "H그린파워", "site": "H그린파워 서충주공장", "addr": "충청북도 충주시 대소원면 기업도시 1로 69", "guard": 5, "clean": 9, "prod": 0, "dispatch": 0, "safety": 0, "etc": 5, "sido": "충청북도", "gu": "충주시", "lat": 36.991, "lon": 127.9259, "color": "hsl(327.5,82%,38%)", "jlat": 36.967184301395925, "jlon": 127.90868517217258}, {"manager": "김현수", "client": "포스코E&C", "site": "포스코E&C 의정부", "addr": "경기도 의정부시 의정부동 248-3", "guard": 5, "clean": 2, "prod": 0, "dispatch": 0, "safety": 0, "etc": 7, "sido": "경기도", "gu": "의정부시", "lat": 37.7381, "lon": 127.0338, "color": "hsl(140.4,82%,38%)", "jlat": 37.7381, "jlon": 127.0338}, {"manager": "김현수", "client": "서문여자고등학교", "site": "서문여자고등학교", "addr": "서울특별시 서초구 방배동 1514", "guard": 2, "clean": 2, "prod": 0, "dispatch": 0, "safety": 0, "etc": 0, "sido": "서울특별시", "gu": "서초구", "lat": 37.4837, "lon": 127.0324, "color": "hsl(217.8,72%,45%)", "jlat": 37.457249663646834, "jlon": 126.98652155104314}, {"manager": "김현수", "client": "서문여자중학교", "site": "서문여자중학교", "addr": "서울특별시 서초구 방배동 1514", "guard": 2, "clean": 1, "prod": 0, "dispatch": 0, "safety": 0, "etc": 0, "sido": "서울특별시", "gu": "서초구", "lat": 37.4837, "lon": 127.0324, "color": "hsl(355.3,62%,55%)", "jlat": 37.440902456766715, "jlon": 127.0148759918496}, {"manager": "한정우", "client": "GS건설", "site": "GS건설 공덕1구역", "addr": "서울시 마포구 공덕동 105-115", "guard": 5, "clean": 1, "prod": 0, "dispatch": 0, "safety": 0, "etc": 0, "sido": "서울특별시", "gu": "마포구", "lat": 37.5663, "lon": 126.9019, "color": "hsl(190.0,62%,55%)", "jlat": 37.5663, "jlon": 126.93659381976728}, {"manager": "한정우", "client": "GS건설", "site": "GS건설 청계리버뷰자이", "addr": "서울시 성동구 용답동 108-1번지", "guard": 6, "clean": 1, "prod": 0, "dispatch": 0, "safety": 0, "etc": 1, "sido": "서울특별시", "gu": "성동구", "lat": 37.5634, "lon": 127.0369, "color": "hsl(190.0,62%,55%)", "jlat": 37.5634, "jlon": 127.09051563421454}, {"manager": "한정우", "client": "GS건설", "site": "GS건설 광명5R재개발", "addr": "경기도 광명시 광명로 928번길32,3층", "guard": 0, "clean": 0, "prod": 0, "dispatch": 0, "safety": 0, "etc": 1, "sido": "경기도", "gu": "광명시", "lat": 37.4784, "lon": 126.8644, "color": "hsl(190.0,62%,55%)", "jlat": 37.4784, "jlon": 126.89590269963118}, {"manager": "한정우", "client": "GS건설", "site": "GS건설 경기서북부", "addr": "경기도 파주시 와석순환로 515번길91, 1006호", "guard": 0, "clean": 1, "prod": 0, "dispatch": 0, "safety": 0, "etc": 0, "sido": "경기도", "gu": "파주시", "lat": 37.7599, "lon": 126.7802, "color": "hsl(190.0,62%,55%)", "jlat": 37.7599, "jlon": 126.81814664249389}, {"manager": "한정우", "client": "GS건설", "site": "GS건설 운정자이시그니처", "addr": "경기도 파주시 목동동 산26", "guard": 0, "clean": 1, "prod": 0, "dispatch": 0, "safety": 0, "etc": 0, "sido": "경기도", "gu": "파주시", "lat": 37.7599, "lon": 126.7802, "color": "hsl(190.0,62%,55%)", "jlat": 37.7899, "jlon": 126.7802}, {"manager": "한정우", "client": "GS건설", "site": "GS건설 일산데이터센터", "addr": "경기도 고양시 일산서구 덕이동 309-56", "guard": 5, "clean": 1, "prod": 0, "dispatch": 0, "safety": 0, "etc": 0, "sido": "경기도", "gu": "고양시", "lat": 37.6584, "lon": 126.832, "color": "hsl(190.0,62%,55%)", "jlat": 37.6584, "jlon": 126.86989470519336}, {"manager": "한정우", "client": "GS건설", "site": "GS건설 아산탕정자이퍼스트시티", "addr": "충남 아산시 탕정면 동산리 137 일원", "guard": 7, "clean": 1, "prod": 0, "dispatch": 0, "safety": 0, "etc": 0, "sido": "충청남도", "gu": "아산시", "lat": 36.7898, "lon": 127.0018, "color": "hsl(190.0,62%,55%)", "jlat": 36.742783481510656, "jlon": 126.99335889851642}, {"manager": "한정우", "client": "GS건설", "site": "GS건설 아산탕정자이센트럴시티", "addr": "충남 아산시 탕정면 동산리 38-10 일원", "guard": 7, "clean": 2, "prod": 0, "dispatch": 0, "safety": 0, "etc": 0, "sido": "충청남도", "gu": "아산시", "lat": 36.7898, "lon": 127.0018, "color": "hsl(190.0,62%,55%)", "jlat": 36.74659248022066, "jlon": 127.0264394566097}, {"manager": "한정우", "client": "GS건설", "site": "GS건설 아산탕정자이메트로시티", "addr": "충남 아산시 탕정면 호산리 산4-1", "guard": 2, "clean": 1, "prod": 0, "dispatch": 0, "safety": 0, "etc": 1, "sido": "충청남도", "gu": "아산시", "lat": 36.7898, "lon": 127.0018, "color": "hsl(190.0,62%,55%)", "jlat": 36.76411956117086, "jlon": 127.05169716132347}, {"manager": "한정우", "client": "GS건설", "site": "GS건설 천안성성자이", "addr": "충남 천안시 서북구 성성동287-3번지 일원", "guard": 4, "clean": 1, "prod": 0, "dispatch": 0, "safety": 0, "etc": 0, "sido": "충청남도", "gu": "천안시", "lat": 36.8151, "lon": 127.1139, "color": "hsl(190.0,62%,55%)", "jlat": 36.787781526588326, "jlon": 127.15456695925435}, {"manager": "한정우", "client": "GS건설", "site": "GS건설 대전문화자이SKVIEW", "addr": "대전 중구 문화동 435-42", "guard": 6, "clean": 1, "prod": 0, "dispatch": 0, "safety": 0, "etc": 0, "sido": "대전광역시", "gu": "중구", "lat": 36.3253, "lon": 127.4212, "color": "hsl(190.0,62%,55%)", "jlat": 36.301484301395924, "jlon": 127.40413339109871}, {"manager": "한정우", "client": "GS건설", "site": "GS건설 대전도마변동3구역", "addr": "대전시 서구 변동 9-4번지 일원", "guard": 0, "clean": 1, "prod": 0, "dispatch": 0, "safety": 0, "etc": 0, "sido": "대전광역시", "gu": "서구", "lat": 36.3555, "lon": 127.3838, "color": "hsl(190.0,62%,55%)", "jlat": 36.3255, "jlon": 127.3838}, {"manager": "한정우", "client": "GS건설", "site": "GS건설 대전도룡자이", "addr": "대전시 유성구 도룡동 382번지 일원", "guard": 3, "clean": 1, "prod": 0, "dispatch": 0, "safety": 0, "etc": 0, "sido": "대전광역시", "gu": "유성구", "lat": 36.3623, "lon": 127.3562, "color": "hsl(190.0,62%,55%)", "jlat": 36.3623, "jlon": 127.3562}, {"manager": "한정우", "client": "GS건설", "site": "GS건설 센텀자이", "addr": "충북 청주시 서원구 사직동 247-1", "guard": 4, "clean": 1, "prod": 0, "dispatch": 0, "safety": 0, "etc": 0, "sido": "충청북도", "gu": "청주시", "lat": 36.6424, "lon": 127.489, "color": "hsl(190.0,62%,55%)", "jlat": 36.6024, "jlon": 127.489}, {"manager": "한정우", "client": "GS건설", "site": "GS건설 복대자이", "addr": "충북 청주시 흥덕구 복대동 100-28", "guard": 5, "clean": 1, "prod": 0, "dispatch": 0, "safety": 0, "etc": 0, "sido": "충청북도", "gu": "청주시", "lat": 36.6424, "lon": 127.489, "color": "hsl(190.0,62%,55%)", "jlat": 36.61411572875254, "jlon": 127.52425064300546}, {"manager": "한정우", "client": "CJ건설", "site": "CJ건설 오리온사옥", "addr": "서울시 강남구 도곡동 177-2, 174-15", "guard": 0, "clean": 0, "prod": 0, "dispatch": 0, "safety": 0, "etc": 2, "sido": "서울특별시", "gu": "강남구", "lat": 37.5172, "lon": 127.0473, "color": "hsl(137.5,62%,55%)", "jlat": 37.54548427124747, "jlon": 127.01164024054641}, {"manager": "한정우", "client": "CJ건설", "site": "CJ건설 역삼동", "addr": "서울시 강남구 역삼동 832-21", "guard": 1, "clean": 0, "prod": 0, "dispatch": 0, "safety": 0, "etc": 1, "sido": "서울특별시", "gu": "강남구", "lat": 37.5172, "lon": 127.0473, "color": "hsl(137.5,62%,55%)", "jlat": 37.5172, "jlon": 126.99686948454978}, {"manager": "한정우", "client": "대우건설", "site": "대우건설 세운6-3-3", "addr": "서울시 중구 을지로 170", "guard": 0, "clean": 0, "prod": 0, "dispatch": 0, "safety": 0, "etc": 3, "sido": "서울특별시", "gu": "중구", "lat": 37.5641, "lon": 126.9979, "color": "hsl(177.6,82%,38%)", "jlat": 37.5641, "jlon": 127.03890057612116}, {"manager": "김선대", "client": "CJ대한통운", "site": "CJ대한통운 마스턴성수동", "addr": "서울시 성동구 성수동2가 269-28", "guard": 0, "clean": 0, "prod": 0, "dispatch": 0, "safety": 0, "etc": 3, "sido": "서울특별시", "gu": "성동구", "lat": 37.5634, "lon": 127.0369, "color": "hsl(275.0,82%,38%)", "jlat": 37.59071847341168, "jlon": 127.07797195865435}, {"manager": "김선대", "client": "경보전기", "site": "경보전기 성수", "addr": "서울시 성동구 성수일로 12가길5 경보전기㈜", "guard": 0, "clean": 1, "prod": 0, "dispatch": 0, "safety": 0, "etc": 1, "sido": "서울특별시", "gu": "성동구", "lat": 37.5634, "lon": 127.0369, "color": "hsl(72.6,82%,38%)", "jlat": 37.60525432950302, "jlon": 127.04621025717582}, {"manager": "김선대", "client": "계룡건설", "site": "계룡건설 고양장항", "addr": "경기도 고양시 일산동구 장항로 381-170", "guard": 2, "clean": 1, "prod": 0, "dispatch": 1, "safety": 1, "etc": 0, "sido": "경기도", "gu": "고양시", "lat": 37.6584, "lon": 126.832, "color": "hsl(210.1,72%,45%)", "jlat": 37.6884, "jlon": 126.832}, {"manager": "김선대", "client": "계룡건설", "site": "계룡건설 남양주왕숙", "addr": "경기도 남양주시 진전읍 연평리 734-1", "guard": 2, "clean": 1, "prod": 0, "dispatch": 1, "safety": 0, "etc": 0, "sido": "경기도", "gu": "남양주시", "lat": 37.636, "lon": 127.2165, "color": "hsl(210.1,72%,45%)", "jlat": 37.636, "jlon": 127.25122633845632}, {"manager": "김선대", "client": "계룡건설", "site": "계룡건설 당인리문화공간조성", "addr": "서울시 마포구 토정로 56", "guard": 2, "clean": 1, "prod": 0, "dispatch": 0, "safety": 0, "etc": 0, "sido": "서울특별시", "gu": "마포구", "lat": 37.5663, "lon": 126.9019, "color": "hsl(210.1,72%,45%)", "jlat": 37.59011569860407, "jlon": 126.88455309011636}, {"manager": "김선대", "client": "금강주택", "site": "금강주택 양주회천", "addr": "경기도 양주시 덕계동 338", "guard": 2, "clean": 0, "prod": 0, "dispatch": 0, "safety": 0, "etc": 0, "sido": "경기도", "gu": "양주시", "lat": 37.7853, "lon": 127.0455, "color": "hsl(347.6,62%,55%)", "jlat": 37.7853, "jlon": 127.0455}, {"manager": "김선대", "client": "대우건설", "site": "대우건설 동부간선도로지하화1공구", "addr": "서울시 광진구 구의강변로 30 목림빌딩 7층", "guard": 0, "clean": 1, "prod": 0, "dispatch": 0, "safety": 0, "etc": 0, "sido": "서울특별시", "gu": "광진구", "lat": 37.5385, "lon": 127.0823, "color": "hsl(177.6,82%,38%)", "jlat": 37.5385, "jlon": 127.0823}, {"manager": "김선대", "client": "대우건설", "site": "대우건설 동부간선도로지하화2공구", "addr": "서울시 성동구 용답동 250-8", "guard": 0, "clean": 1, "prod": 0, "dispatch": 0, "safety": 0, "etc": 0, "sido": "서울특별시", "gu": "성동구", "lat": 37.5634, "lon": 127.0369, "color": "hsl(177.6,82%,38%)", "jlat": 37.60020607966084, "jlon": 127.01009218289273}, {"manager": "김선대", "client": "대우건설", "site": "대우건설 동부간선도로지하화시공사업단", "addr": "서울시 성동구 용답동 250-8", "guard": 0, "clean": 1, "prod": 0, "dispatch": 0, "safety": 0, "etc": 0, "sido": "서울특별시", "gu": "성동구", "lat": 37.5634, "lon": 127.0369, "color": "hsl(177.6,82%,38%)", "jlat": 37.577935856091344, "jlon": 126.98651778416985}, {"manager": "김선대", "client": "대우건설", "site": "대우건설 마포로3구역", "addr": "서울시 마포구 아현동 613-10번지 일원", "guard": 2, "clean": 1, "prod": 0, "dispatch": 0, "safety": 0, "etc": 0, "sido": "서울특별시", "gu": "마포구", "lat": 37.5663, "lon": 126.9019, "color": "hsl(177.6,82%,38%)", "jlat": 37.54248430139592, "jlon": 126.88455309011636}, {"manager": "김선대", "client": "대우건설", "site": "대우건설 운정3지구", "addr": "경기도 파주시 다율동 1017", "guard": 2, "clean": 0, "prod": 0, "dispatch": 0, "safety": 0, "etc": 0, "sido": "경기도", "gu": "파주시", "lat": 37.7599, "lon": 126.7802, "color": "hsl(177.6,82%,38%)", "jlat": 37.7599, "jlon": 126.7422533575061}, {"manager": "김선대", "client": "대우건설", "site": "대우건설 원주다박골", "addr": "강원도 원주시 원동236-7번지", "guard": 0, "clean": 0, "prod": 0, "dispatch": 0, "safety": 0, "etc": 1, "sido": "강원도", "gu": "원주시", "lat": 37.3422, "lon": 127.9202, "color": "hsl(177.6,82%,38%)", "jlat": 37.3422, "jlon": 127.95793457048896}, {"manager": "김선대", "client": "대우건설", "site": "대우건설 홍천", "addr": "(사무실) 강원도 홍천군 홍천읍 닭바위1길 79 2층\n(현장) 강원도 홍천양수발전소1,2호기토건공사 홍천군 화촌면 가락재 일원", "guard": 0, "clean": 0, "prod": 0, "dispatch": 0, "safety": 0, "etc": 1, "sido": "강원도", "gu": "홍천군", "lat": 37.6971, "lon": 127.8887, "color": "hsl(177.6,82%,38%)", "jlat": 37.6971, "jlon": 127.8887}, {"manager": "김선대", "client": "동진건설", "site": "동진건설 덕소", "addr": "경기도 남양주시 와부읍 안골로 69", "guard": 1, "clean": 0, "prod": 0, "dispatch": 0, "safety": 0, "etc": 0, "sido": "경기도", "gu": "남양주시", "lat": 37.636, "lon": 127.2165, "color": "hsl(230.2,82%,38%)", "jlat": 37.65981569860408, "jlon": 127.19913683077183}, {"manager": "김선대", "client": "센트럴N49", "site": "센트럴N49 남양주", "addr": "(본사) 경기도 남양주시 가운로1길 25, 수미소빌딩 604호\n(현장) 경기도 남양주시 평내동 660-6, 두산건설 평내호평역 공사현장", "guard": 0, "clean": 0, "prod": 0, "dispatch": 0, "safety": 0, "etc": 1, "sido": "경기도", "gu": "남양주시", "lat": 37.636, "lon": 127.2165, "color": "hsl(47.8,62%,55%)", "jlat": 37.61218430139593, "jlon": 127.19913683077183}, {"manager": "김선대", "client": "신세계건설", "site": "신세계건설 본점", "addr": "서울 중구 남대문로5가 120", "guard": 0, "clean": 1, "prod": 0, "dispatch": 0, "safety": 0, "etc": 0, "sido": "서울특별시", "gu": "중구", "lat": 37.5641, "lon": 126.9979, "color": "hsl(67.9,72%,45%)", "jlat": 37.5950093367796, "jlon": 127.01056987480061}, {"manager": "김선대", "client": "신세계건설", "site": "신세계건설 본점24RM", "addr": "서울 중구 충무로1가 52-5,충무로1가54, 회현동1가 204", "guard": 0, "clean": 0, "prod": 0, "dispatch": 0, "safety": 0, "etc": 1, "sido": "서울특별시", "gu": "중구", "lat": 37.5641, "lon": 126.9979, "color": "hsl(67.9,72%,45%)", "jlat": 37.58320302069951, "jlon": 126.96472983713882}, {"manager": "김선대", "client": "신세계건설", "site": "신세계건설 연신내", "addr": "서울시 은평구 통일로78길 8", "guard": 2, "clean": 1, "prod": 0, "dispatch": 0, "safety": 0, "etc": 4, "sido": "서울특별시", "gu": "은평구", "lat": 37.6027, "lon": 126.9291, "color": "hsl(67.9,72%,45%)", "jlat": 37.6027, "jlon": 126.96381078825796}, {"manager": "김선대", "client": "신세계건설", "site": "신세계건설 이태원", "addr": "서울시 이태원동 101-1", "guard": 2, "clean": 1, "prod": 0, "dispatch": 0, "safety": 0, "etc": 2, "sido": "서울특별시", "gu": "용산구", "lat": 37.5384, "lon": 126.9944, "color": "hsl(67.9,72%,45%)", "jlat": 37.5384, "jlon": 127.02908083439829}, {"manager": "김선대", "client": "신세계건설", "site": "신세계건설 장충동", "addr": "서울시 중구 장충단로 180", "guard": 0, "clean": 1, "prod": 0, "dispatch": 0, "safety": 0, "etc": 0, "sido": "서울특별시", "gu": "중구", "lat": 37.5641, "lon": 126.9979, "color": "hsl(67.9,72%,45%)", "jlat": 37.5449969793005, "jlon": 126.96472983713882}, {"manager": "김선대", "client": "쌍용건설", "site": "쌍용건설 춘천", "addr": "강원도 춘천시 공지로 387 (약사동)", "guard": 2, "clean": 0, "prod": 0, "dispatch": 0, "safety": 0, "etc": 0, "sido": "강원도", "gu": "춘천시", "lat": 37.8813, "lon": 127.7298, "color": "hsl(342.9,82%,38%)", "jlat": 37.8813, "jlon": 127.7298}, {"manager": "김선대", "client": "태조엔지니어링", "site": "태조엔지니어링 동부간선도로지하화", "addr": "서울시 성동구 용답동 250-8", "guard": 0, "clean": 1, "prod": 0, "dispatch": 0, "safety": 0, "etc": 0, "sido": "서울특별시", "gu": "성동구", "lat": 37.5634, "lon": 127.0369, "color": "hsl(225.4,72%,45%)", "jlat": 37.54886414390866, "jlon": 126.98651778416985}, {"manager": "김선대", "client": "포스코E&C", "site": "포스코E&C 고양풍동", "addr": "경기도 고양시 일산동구 풍산로 101-1 (풍동)", "guard": 3, "clean": 1, "prod": 0, "dispatch": 0, "safety": 0, "etc": 4, "sido": "경기도", "gu": "고양시", "lat": 37.6584, "lon": 126.832, "color": "hsl(140.4,82%,38%)", "jlat": 37.6584, "jlon": 126.79410529480663}, {"manager": "김선대", "client": "포스코E&C", "site": "포스코E&C 삼척포스파워", "addr": "삼척시 중앙로 178 소나무집식당 건물 2층", "guard": 0, "clean": 1, "prod": 0, "dispatch": 0, "safety": 0, "etc": 0, "sido": "강원도", "gu": "삼척시", "lat": 37.45, "lon": 129.1653, "color": "hsl(140.4,82%,38%)", "jlat": 37.45, "jlon": 129.1653}, {"manager": "김선대", "client": "포스코E&C", "site": "포스코E&C 세운3-2,3", "addr": "서울시 중구 입정동175-1번지 일원", "guard": 3, "clean": 2, "prod": 0, "dispatch": 0, "safety": 0, "etc": 3, "sido": "서울특별시", "gu": "중구", "lat": 37.5641, "lon": 126.9979, "color": "hsl(140.4,82%,38%)", "jlat": 37.53319066322041, "jlon": 127.01056987480061}, {"manager": "김선대", "client": "현대건설", "site": "현대건설 DMC역", "addr": "서울시 은평구 증산동 223-15", "guard": 3, "clean": 0, "prod": 0, "dispatch": 0, "safety": 0, "etc": 0, "sido": "서울특별시", "gu": "은평구", "lat": 37.6027, "lon": 126.9291, "color": "hsl(193.0,82%,38%)", "jlat": 37.626515698604074, "jlon": 126.91174460587104}, {"manager": "김선대", "client": "현대건설", "site": "현대건설 대조1구역", "addr": "서울시 은평구 대조동 88", "guard": 6, "clean": 0, "prod": 0, "dispatch": 0, "safety": 0, "etc": 0, "sido": "서울특별시", "gu": "은평구", "lat": 37.6027, "lon": 126.9291, "color": "hsl(193.0,82%,38%)", "jlat": 37.578884301395924, "jlon": 126.91174460587104}, {"manager": "김선대", "client": "현대산업개발", "site": "현대산업개발 강릉", "addr": "강원도 강릉시 견소동 244-2번지 일원", "guard": 6, "clean": 0, "prod": 0, "dispatch": 0, "safety": 0, "etc": 0, "sido": "강원도", "gu": "강릉시", "lat": 37.7519, "lon": 128.876, "color": "hsl(108.0,62%,55%)", "jlat": 37.7519, "jlon": 128.876}, {"manager": "김선대", "client": "현대산업개발", "site": "현대산업개발 보문5구역", "addr": "서울시 성북구 보문동1가 196-11", "guard": 2, "clean": 0, "prod": 0, "dispatch": 0, "safety": 0, "etc": 0, "sido": "서울특별시", "gu": "성북구", "lat": 37.5894, "lon": 127.0167, "color": "hsl(108.0,62%,55%)", "jlat": 37.56558430139592, "jlon": 126.99934770765779}, {"manager": "김선대", "client": "현대산업개발", "site": "현대산업개발 상봉9-I", "addr": "서울시 중랑구 망우동 506-1", "guard": 2, "clean": 0, "prod": 0, "dispatch": 0, "safety": 0, "etc": 0, "sido": "서울특별시", "gu": "중랑구", "lat": 37.6063, "lon": 127.0925, "color": "hsl(108.0,62%,55%)", "jlat": 37.6063, "jlon": 127.0925}, {"manager": "김선대", "client": "현대산업개발", "site": "현대산업개발 파주메디컬", "addr": "(본사) 경기도 파주시 동패동 2110\n(현장) 경기도 파주시 동패동 2173-170", "guard": 0, "clean": 1, "prod": 0, "dispatch": 0, "safety": 0, "etc": 0, "sido": "경기도", "gu": "파주시", "lat": 37.7599, "lon": 126.7802, "color": "hsl(108.0,62%,55%)", "jlat": 37.7299, "jlon": 126.7802}, {"manager": "김선대", "client": "현대엔지니어링", "site": "현대엔지니어링 동북선", "addr": "서울특별시 노원구 노원로 238 3층", "guard": 0, "clean": 3, "prod": 0, "dispatch": 0, "safety": 0, "etc": 1, "sido": "서울특별시", "gu": "노원구", "lat": 37.6542, "lon": 127.0568, "color": "hsl(23.0,72%,45%)", "jlat": 37.6542, "jlon": 127.0568}, {"manager": "김선대", "client": "현대엔지니어링", "site": "현대엔지니어링 속초", "addr": "강원도 속초시 미시령로 3469번길 7-18, 2층", "guard": 0, "clean": 1, "prod": 0, "dispatch": 0, "safety": 0, "etc": 1, "sido": "강원도", "gu": "속초시", "lat": 38.207, "lon": 128.5918, "color": "hsl(23.0,72%,45%)", "jlat": 38.207, "jlon": 128.5918}, {"manager": "김선대", "client": "현대엔지니어링", "site": "현대엔지니어링 원주", "addr": "강원도 원주시 부론면 견훤로 688-1, 2층", "guard": 0, "clean": 1, "prod": 0, "dispatch": 0, "safety": 0, "etc": 0, "sido": "강원도", "gu": "원주시", "lat": 37.3422, "lon": 127.9202, "color": "hsl(23.0,72%,45%)", "jlat": 37.3722, "jlon": 127.9202}, {"manager": "송준호", "client": "CJ건설", "site": "CJ건설 수원삼성디지털시티", "addr": "경기도 수원시 영통구 매탄동 314", "guard": 0, "clean": 0, "prod": 0, "dispatch": 0, "safety": 0, "etc": 1, "sido": "경기도", "gu": "수원시", "lat": 37.2636, "lon": 127.0286, "color": "hsl(137.5,62%,55%)", "jlat": 37.2636, "jlon": 127.08200146575376}, {"manager": "송준호", "client": "CJ건설", "site": "CJ건설 수원삼성디지털시티(범진)", "addr": "경기도 수원시 영통구 삼성로 129", "guard": 0, "clean": 1, "prod": 0, "dispatch": 0, "safety": 0, "etc": 0, "sido": "경기도", "gu": "수원시", "lat": 37.2636, "lon": 127.0286, "color": "hsl(137.5,62%,55%)", "jlat": 37.29091847341167, "jlon": 127.06950789609508}, {"manager": "송준호", "client": "현대산업개발", "site": "현대산업개발 수원권선동", "addr": "경기 수원시 권선구 경수대로 202, 1204동 42호", "guard": 2, "clean": 0, "prod": 0, "dispatch": 0, "safety": 0, "etc": 0, "sido": "경기도", "gu": "수원시", "lat": 37.2636, "lon": 127.0286, "color": "hsl(108.0,62%,55%)", "jlat": 37.305454329503014, "jlon": 127.03787306721289}, {"manager": "송준호", "client": "현대 ENG", "site": "현대엔지니어링 (수원)중부고객센터", "addr": "경기도 수원시 영통구 영통동 980-3", "guard": 0, "clean": 1, "prod": 0, "dispatch": 0, "safety": 0, "etc": 0, "sido": "경기도", "gu": "수원시", "lat": 37.2636, "lon": 127.0286, "color": "hsl(55.5,62%,55%)", "jlat": 37.30040607966084, "jlon": 127.00189926712312}, {"manager": "송준호", "client": "현대 ENG", "site": "현대엔지니어링 영통구원천동", "addr": "경기도 수원시 영통구 신원로 304, 3동 704호", "guard": 0, "clean": 1, "prod": 0, "dispatch": 0, "safety": 0, "etc": 0, "sido": "경기도", "gu": "수원시", "lat": 37.2636, "lon": 127.0286, "color": "hsl(55.5,62%,55%)", "jlat": 37.27813585609134, "jlon": 126.97841903669203}, {"manager": "송준호", "client": "현대 ENG", "site": "현대엔지니어링 힐스테이트오산더클래스", "addr": "경기도 오산시 양산동 22-13", "guard": 0, "clean": 1, "prod": 0, "dispatch": 0, "safety": 0, "etc": 0, "sido": "경기도", "gu": "오산시", "lat": 37.1499, "lon": 127.0772, "color": "hsl(55.5,62%,55%)", "jlat": 37.1499, "jlon": 127.11170186850562}, {"manager": "송준호", "client": "현대 ENG", "site": "현대엔지니어링 오산세마", "addr": "경기도 오산시 세교동 592-9", "guard": 0, "clean": 1, "prod": 0, "dispatch": 0, "safety": 0, "etc": 0, "sido": "경기도", "gu": "오산시", "lat": 37.1499, "lon": 127.0772, "color": "hsl(55.5,62%,55%)", "jlat": 37.17371569860408, "jlon": 127.0599490657472}, {"manager": "송준호", "client": "현대 ENG", "site": "현대엔지니어링 안성", "addr": "경기도 안성시 안성맞춤대로 804", "guard": 0, "clean": 2, "prod": 0, "dispatch": 0, "safety": 0, "etc": 0, "sido": "경기도", "gu": "안성시", "lat": 37.008, "lon": 127.2797, "color": "hsl(55.5,62%,55%)", "jlat": 37.03181569860408, "jlon": 127.26248132285228}, {"manager": "송준호", "client": "계룡건설", "site": "계룡건설 판교", "addr": "경기 성남시 수정구 고등로 3,A동 101호", "guard": 0, "clean": 1, "prod": 0, "dispatch": 0, "safety": 0, "etc": 0, "sido": "경기도", "gu": "성남시", "lat": 37.42, "lon": 127.1268, "color": "hsl(210.1,72%,45%)", "jlat": 37.42, "jlon": 127.17086936196371}, {"manager": "송준호", "client": "원건설", "site": "원건설 오산세교", "addr": "경기도 오산시 벌음동 127-13", "guard": 2, "clean": 0, "prod": 0, "dispatch": 0, "safety": 1, "etc": 0, "sido": "경기도", "gu": "오산시", "lat": 37.1499, "lon": 127.0772, "color": "hsl(35.4,82%,38%)", "jlat": 37.12608430139593, "jlon": 127.0599490657472}, {"manager": "송준호", "client": "트라이시클", "site": "트라이씨클 안성", "addr": "경기 안성시 양성면 석화리 31-3", "guard": 1, "clean": 1, "prod": 0, "dispatch": 0, "safety": 0, "etc": 1, "sido": "경기도", "gu": "안성시", "lat": 37.008, "lon": 127.2797, "color": "hsl(2.9,62%,55%)", "jlat": 36.98418430139593, "jlon": 127.26248132285228}, {"manager": "송준호", "client": "나노인터페이스", "site": "나노인터페이스 테크놀로지", "addr": "경기도 수원시 권선구 고색동 989-1", "guard": 0, "clean": 1, "prod": 0, "dispatch": 0, "safety": 0, "etc": 0, "sido": "경기도", "gu": "수원시", "lat": 37.2636, "lon": 127.0286, "color": "hsl(125.1,82%,38%)", "jlat": 37.249064143908655, "jlon": 126.97841903669203}, {"manager": "송준호", "client": "대용산업", "site": "대용산업 1공장", "addr": "경기도 시흥시 공단3대로 115(1공장)", "guard": 2, "clean": 0, "prod": 0, "dispatch": 0, "safety": 0, "etc": 0, "sido": "경기도", "gu": "시흥시", "lat": 37.3799, "lon": 126.8027, "color": "hsl(40.1,62%,55%)", "jlat": 37.3799, "jlon": 126.83730740403698}, {"manager": "송준호", "client": "대용산업", "site": "대용산업 2공장", "addr": "경기도 시흥시 엠티브이28로53(2공장)", "guard": 2, "clean": 3, "prod": 0, "dispatch": 0, "safety": 0, "etc": 0, "sido": "경기도", "gu": "시흥시", "lat": 37.3799, "lon": 126.8027, "color": "hsl(40.1,62%,55%)", "jlat": 37.403715698604074, "jlon": 126.7853962979815}, {"manager": "송준호", "client": "두산에너빌리티", "site": "두산에너빌리티 의왕월암", "addr": "경기도 의왕시 월암동 110-1(의왕월암A3BL 2공구)", "guard": 2, "clean": 0, "prod": 0, "dispatch": 0, "safety": 1, "etc": 1, "sido": "경기도", "gu": "의왕시", "lat": 37.3446, "lon": 126.9683, "color": "hsl(145.2,62%,55%)", "jlat": 37.3446, "jlon": 126.99974648042726}, {"manager": "송준호", "client": "신성건설", "site": "신성건설 판교", "addr": "경기 성남시 분당구 삼평동 649", "guard": 2, "clean": 0, "prod": 0, "dispatch": 0, "safety": 0, "etc": 0, "sido": "경기도", "gu": "성남시", "lat": 37.42, "lon": 127.1268, "color": "hsl(290.4,82%,38%)", "jlat": 37.45031088913246, "jlon": 127.14883468098185}, {"manager": "송준호", "client": "계룡건설", "site": "계룡건설 당수", "addr": "수원시 권선구 엘리프한신더휴수원C3BL102동", "guard": 2, "clean": 0, "prod": 0, "dispatch": 0, "safety": 0, "etc": 0, "sido": "경기도", "gu": "수원시", "lat": 37.2636, "lon": 127.0286, "color": "hsl(210.1,72%,45%)", "jlat": 37.226793920339155, "jlon": 127.00189926712312}, {"manager": "송준호", "client": "현대건설", "site": "현대건설 안산데이터센터", "addr": "경기도 안산시 단원구 시화로180", "guard": 3, "clean": 0, "prod": 0, "dispatch": 0, "safety": 0, "etc": 0, "sido": "경기도", "gu": "안산시", "lat": 37.3236, "lon": 126.8219, "color": "hsl(193.0,82%,38%)", "jlat": 37.3236, "jlon": 126.8219}, {"manager": "송준호", "client": "포스코E&C", "site": "포스코E&C 위례", "addr": "경기 성남시 수정구 창곡동 499-391", "guard": 3, "clean": 4, "prod": 0, "dispatch": 0, "safety": 0, "etc": 3, "sido": "경기도", "gu": "성남시", "lat": 37.42, "lon": 127.1268, "color": "hsl(140.4,82%,38%)", "jlat": 37.45031088913246, "jlon": 127.10476531901816}, {"manager": "송준호", "client": "대우건설", "site": "대우건설 과천지타운", "addr": "경기도 과천시 갈현동 433", "guard": 3, "clean": 1, "prod": 0, "dispatch": 0, "safety": 0, "etc": 1, "sido": "경기도", "gu": "과천시", "lat": 37.4292, "lon": 126.9878, "color": "hsl(177.6,82%,38%)", "jlat": 37.4292, "jlon": 126.9878}, {"manager": "송준호", "client": "현대 ENG", "site": "현대엔지니어링 신광교", "addr": "경기 용인시 기흥구 영덕동 1306", "guard": 4, "clean": 0, "prod": 0, "dispatch": 0, "safety": 0, "etc": 0, "sido": "경기도", "gu": "용인시", "lat": 37.2411, "lon": 127.1776, "color": "hsl(55.5,62%,55%)", "jlat": 37.224829359783094, "jlon": 127.13515997784988}, {"manager": "송준호", "client": "현대건설", "site": "현대건설 광명11R", "addr": "경기 광명시 광명4동 158-1583", "guard": 8, "clean": 0, "prod": 0, "dispatch": 0, "safety": 0, "etc": 1, "sido": "경기도", "gu": "광명시", "lat": 37.4784, "lon": 126.8644, "color": "hsl(193.0,82%,38%)", "jlat": 37.4784, "jlon": 126.83289730036883}, {"manager": "송준호", "client": "대우건설", "site": "대우건설 산성역헤리스톤", "addr": "경기도 성남시 수정구 산성동 1336", "guard": 16, "clean": 3, "prod": 0, "dispatch": 0, "safety": 0, "etc": 0, "sido": "경기도", "gu": "성남시", "lat": 37.42, "lon": 127.1268, "color": "hsl(177.6,82%,38%)", "jlat": 37.42, "jlon": 127.0827306380363}, {"manager": "송준호", "client": "현대 ENG", "site": "현대엔지니어링 안양CS통합사무소", "addr": "경기 안양시 만안구 일직로94번길 3 신화타워 9F", "guard": 0, "clean": 1, "prod": 0, "dispatch": 0, "safety": 0, "etc": 0, "sido": "경기도", "gu": "안양시", "lat": 37.3943, "lon": 126.9568, "color": "hsl(55.5,62%,55%)", "jlat": 37.4243, "jlon": 126.9568}, {"manager": "송준호", "client": "현대 ENG", "site": "현대엔지니어링 성남골프장", "addr": "경기도 하남시 학암동 676-3", "guard": 0, "clean": 1, "prod": 0, "dispatch": 0, "safety": 0, "etc": 0, "sido": "경기도", "gu": "하남시", "lat": 37.5393, "lon": 127.2148, "color": "hsl(55.5,62%,55%)", "jlat": 37.5393, "jlon": 127.24948125300108}, {"manager": "송준호", "client": "계룡건설", "site": "계룡건설 안양오뚜기공장", "addr": "경기 안양시 동안구 흥안대로 405", "guard": 2, "clean": 0, "prod": 0, "dispatch": 0, "safety": 2, "etc": 0, "sido": "경기도", "gu": "안양시", "lat": 37.3943, "lon": 126.9568, "color": "hsl(210.1,72%,45%)", "jlat": 37.3943, "jlon": 126.9190392165073}, {"manager": "송준호", "client": "현대산업개발", "site": "현대산업개발 안양역세권", "addr": "경기도 안양시 만안구 안양2동 841-5", "guard": 3, "clean": 1, "prod": 0, "dispatch": 0, "safety": 0, "etc": 0, "sido": "경기도", "gu": "안양시", "lat": 37.3943, "lon": 126.9568, "color": "hsl(108.0,62%,55%)", "jlat": 37.3643, "jlon": 126.9568}, {"manager": "송준호", "client": "계룡건설", "site": "계룡건설 이천쿠팡물류센터", "addr": "경기도 이천시 마장면 덕평리 615", "guard": 2, "clean": 0, "prod": 0, "dispatch": 1, "safety": 2, "etc": 0, "sido": "경기도", "gu": "이천시", "lat": 37.2792, "lon": 127.4425, "color": "hsl(210.1,72%,45%)", "jlat": 37.2792, "jlon": 127.47391913630031}, {"manager": "송준호", "client": "경남기업", "site": "경남기업 광주태전아너스빌리미티드", "addr": "경기 광주시 장지동 695-14", "guard": 2, "clean": 0, "prod": 0, "dispatch": 0, "safety": 0, "etc": 0, "sido": "경기도", "gu": "광주시", "lat": 37.4295, "lon": 127.2554, "color": "hsl(295.1,62%,55%)", "jlat": 37.4295, "jlon": 127.29003032094286}, {"manager": "송준호", "client": "현대산업개발", "site": "현대산업개발 곤지암센트럴아이파크", "addr": "경기 광주시 곤지암읍 곤지암리 637", "guard": 3, "clean": 0, "prod": 0, "dispatch": 0, "safety": 0, "etc": 0, "sido": "경기도", "gu": "광주시", "lat": 37.4295, "lon": 127.2554, "color": "hsl(108.0,62%,55%)", "jlat": 37.45331569860407, "jlon": 127.23808483952857}, {"manager": "송준호", "client": "포스코E&C", "site": "포스코E&C 느티마을3단지", "addr": "경기 성남시 분당구 느티로 70", "guard": 4, "clean": 3, "prod": 0, "dispatch": 0, "safety": 0, "etc": 4, "sido": "경기도", "gu": "성남시", "lat": 37.42, "lon": 127.1268, "color": "hsl(140.4,82%,38%)", "jlat": 37.38968911086754, "jlon": 127.10476531901816}, {"manager": "송준호", "client": "포스코E&C", "site": "포스코E&C 느티마을4단지", "addr": "경기 성남시 분당구 느티로 70", "guard": 3, "clean": 2, "prod": 0, "dispatch": 0, "safety": 0, "etc": 7, "sido": "경기도", "gu": "성남시", "lat": 37.42, "lon": 127.1268, "color": "hsl(140.4,82%,38%)", "jlat": 37.38968911086754, "jlon": 127.14883468098185}, {"manager": "송준호", "client": "KR산업", "site": "KR산업 광주오포", "addr": "경기도 광주시 문형로 911", "guard": 2, "clean": 0, "prod": 0, "dispatch": 0, "safety": 0, "etc": 0, "sido": "경기도", "gu": "광주시", "lat": 37.4295, "lon": 127.2554, "color": "hsl(105.0,72%,45%)", "jlat": 37.40568430139592, "jlon": 127.23808483952857}, {"manager": "송준호", "client": "계룡건설", "site": "계룡건설 이천호법", "addr": "경기도 이천시 중부대로 859", "guard": 2, "clean": 1, "prod": 0, "dispatch": 1, "safety": 0, "etc": 0, "sido": "경기도", "gu": "이천시", "lat": 37.2792, "lon": 127.4425, "color": "hsl(210.1,72%,45%)", "jlat": 37.2792, "jlon": 127.41108086369968}, {"manager": "송준호", "client": "계룡건설", "site": "계룡건설 화성능동", "addr": "'경기도 화성시 능동 1292", "guard": 2, "clean": 1, "prod": 0, "dispatch": 1, "safety": 0, "etc": 4, "sido": "경기도", "gu": "화성시", "lat": 37.1996, "lon": 126.8312, "color": "hsl(210.1,72%,45%)", "jlat": 37.16928911086754, "jlon": 126.85317018199885}, {"manager": "송준호", "client": "두산에너빌리티", "site": "두산에너빌리티 용인죽전", "addr": "경기 용인시 수지구 죽전로 253-3  4층 5층", "guard": 2, "clean": 1, "prod": 0, "dispatch": 0, "safety": 0, "etc": 0, "sido": "경기도", "gu": "용인시", "lat": 37.2411, "lon": 127.1776, "color": "hsl(145.2,62%,55%)", "jlat": 37.204540203293185, "jlon": 127.1671181801476}, {"manager": "송준호", "client": "현대산업개발", "site": "현대산업개발 의왕", "addr": "경기 의왕시 왕곡동 596-1", "guard": 0, "clean": 1, "prod": 0, "dispatch": 0, "safety": 0, "etc": 1, "sido": "경기도", "gu": "의왕시", "lat": 37.3446, "lon": 126.9683, "color": "hsl(108.0,62%,55%)", "jlat": 37.3446, "jlon": 126.93685351957274}, {"manager": "송준호", "client": "계룡건설", "site": "계룡건설 여주", "addr": "경기도 여주시 여주역휴먼빌 상가 104호(사무실주소)", "guard": 0, "clean": 0, "prod": 0, "dispatch": 1, "safety": 0, "etc": 0, "sido": "경기도", "gu": "여주시", "lat": 37.2984, "lon": 127.6376, "color": "hsl(210.1,72%,45%)", "jlat": 37.2984, "jlon": 127.60617284524388}, {"manager": "송준호", "client": "호반건설", "site": "호반건설 시흥호반써밋", "addr": "'경시 시흥시 거모동 1171", "guard": 2, "clean": 0, "prod": 0, "dispatch": 0, "safety": 0, "etc": 0, "sido": "경기도", "gu": "시흥시", "lat": 37.3799, "lon": 126.8027, "color": "hsl(160.5,62%,55%)", "jlat": 37.356084301395924, "jlon": 126.7853962979815}, {"manager": "김민욱", "client": "신세계건설", "site": "신세계건설 고성윈덤", "addr": "강원특별자치도 고성군 토성면 봉포리 268-12, 5층", "guard": 0, "clean": 0, "prod": 0, "dispatch": 0, "safety": 0, "etc": 3, "sido": "강원도", "gu": "고성군", "lat": 38.38, "lon": 128.468, "color": "hsl(67.9,72%,45%)", "jlat": 38.38, "jlon": 128.468}, {"manager": "김민욱", "client": "신세계건설", "site": "신세계건설 명지듀클래스", "addr": "부산광역시 강서구 명지국제2로 28번길 34 에코펠리스 221호", "guard": 0, "clean": 0, "prod": 0, "dispatch": 0, "safety": 0, "etc": 5, "sido": "부산광역시", "gu": "강서구", "lat": 35.2124, "lon": 128.9807, "color": "hsl(67.9,72%,45%)", "jlat": 35.1824, "jlon": 128.9807}, {"manager": "김민욱", "client": "신세계건설", "site": "신세계건설 빌리브라디체", "addr": "대구 달서구 본동 751번지 1층 (보람약국 옆)", "guard": 0, "clean": 0, "prod": 0, "dispatch": 0, "safety": 0, "etc": 4, "sido": "대구광역시", "gu": "달서구", "lat": 35.8298, "lon": 128.5326, "color": "hsl(67.9,72%,45%)", "jlat": 35.8298, "jlon": 128.5326}, {"manager": "김민욱", "client": "신세계건설", "site": "신세계건설 빌리브루센트", "addr": "대구 북구 칠성남로26길 11(유림노르웨이숲), 상가 101호", "guard": 0, "clean": 0, "prod": 0, "dispatch": 0, "safety": 0, "etc": 3, "sido": "대구광역시", "gu": "북구", "lat": 35.8859, "lon": 128.5828, "color": "hsl(67.9,72%,45%)", "jlat": 35.8859, "jlon": 128.55194288501986}, {"manager": "김민욱", "client": "신세계건설", "site": "신세계건설 울산리버런트", "addr": "울산 남구 번영로271번길 14-1", "guard": 0, "clean": 0, "prod": 0, "dispatch": 0, "safety": 0, "etc": 4, "sido": "울산광역시", "gu": "남구", "lat": 35.5437, "lon": 129.33, "color": "hsl(67.9,72%,45%)", "jlat": 35.5137, "jlon": 129.33}, {"manager": "김민욱", "client": "신세계건설", "site": "신세계건설 CS남부센터", "addr": "대구 동구 동부로26길 22 앱소브빌딩 4층", "guard": 0, "clean": 0, "prod": 0, "dispatch": 0, "safety": 0, "etc": 10, "sido": "대구광역시", "gu": "동구", "lat": 35.8869, "lon": 128.635, "color": "hsl(67.9,72%,45%)", "jlat": 35.8869, "jlon": 128.604142495361}, {"manager": "김민욱", "client": "신세계건설", "site": "신세계건설 CS부산센터", "addr": "부산광역시 해운대구 우동 644-8 3층", "guard": 0, "clean": 0, "prod": 0, "dispatch": 0, "safety": 0, "etc": 5, "sido": "부산광역시", "gu": "해운대구", "lat": 35.1631, "lon": 129.1638, "color": "hsl(67.9,72%,45%)", "jlat": 35.1631, "jlon": 129.1638}, {"manager": "김민욱", "client": "신세계건설", "site": "신세계건설 CS서부센터", "addr": "서울특별시 구로구 디지털로 26길 61, 302호 (구로동,에이스하이엔드타워2차), 신세계 CS서부센터", "guard": 0, "clean": 0, "prod": 0, "dispatch": 0, "safety": 0, "etc": 9, "sido": "서울특별시", "gu": "구로구", "lat": 37.4954, "lon": 126.8874, "color": "hsl(67.9,72%,45%)", "jlat": 37.4954, "jlon": 126.8558901307124}, {"manager": "김민욱", "client": "코코스코리아", "site": "코코스코리아 포인트23", "addr": "서울특별시 종로구 종로12길 23", "guard": 0, "clean": 1, "prod": 0, "dispatch": 0, "safety": 0, "etc": 0, "sido": "서울특별시", "gu": "종로구", "lat": 37.5735, "lon": 126.979, "color": "hsl(87.9,82%,38%)", "jlat": 37.5735, "jlon": 126.979}, {"manager": "김민욱", "client": "제이에스티나", "site": "제이에스티나 본사", "addr": "서울 송파구 양재대로 62길 53", "guard": 2, "clean": 3, "prod": 0, "dispatch": 0, "safety": 0, "etc": 2, "sido": "서울특별시", "gu": "송파구", "lat": 37.5145, "lon": 127.1059, "color": "hsl(310.4,62%,55%)", "jlat": 37.54540933677959, "jlon": 127.11856144952483}, {"manager": "김민욱", "client": "로펌애비뉴빌딩", "site": "로펌애비뉴빌딩", "addr": "서울 서초구 서초대로 51길 14", "guard": 2, "clean": 4, "prod": 0, "dispatch": 0, "safety": 0, "etc": 2, "sido": "서울특별시", "gu": "서초구", "lat": 37.4837, "lon": 127.0324, "color": "hsl(335.2,82%,38%)", "jlat": 37.440902456766715, "jlon": 127.04992400815038}, {"manager": "김민욱", "client": "렉스리얼에셋", "site": "렉스리얼에셋 JCS타워", "addr": "서울 강남구 보은사로 209(논현동)", "guard": 2, "clean": 2, "prod": 0, "dispatch": 0, "safety": 0, "etc": 1, "sido": "서울특별시", "gu": "강남구", "lat": 37.5172, "lon": 127.0473, "color": "hsl(197.7,62%,55%)", "jlat": 37.48891572875254, "jlon": 127.01164024054641}, {"manager": "김한결", "client": "시티2000빌딩", "site": "시티2000빌딩", "addr": "경기도 고양시 일산서구 중앙로 1415", "guard": 1, "clean": 0, "prod": 0, "dispatch": 0, "safety": 0, "etc": 2, "sido": "경기도", "gu": "고양시", "lat": 37.6584, "lon": 126.832, "color": "hsl(152.8,62%,55%)", "jlat": 37.6284, "jlon": 126.832}, {"manager": "김재현", "client": "성화써포트㈜", "site": "인천공장", "addr": "인천시 서구 대곡동 667번지", "guard": 0, "clean": 0, "prod": 36, "dispatch": 0, "safety": 0, "etc": 0, "sido": "인천광역시", "gu": "서구", "lat": 37.5453, "lon": 126.6759, "color": "hsl(270.3,72%,45%)", "jlat": 37.51498911086754, "jlon": 126.69797166446762}, {"manager": "김재현", "client": "성화내진전착볼트㈜", "site": "강화공장", "addr": "인천시 강화군 강화산단로 293번지", "guard": 0, "clean": 0, "prod": 2, "dispatch": 0, "safety": 0, "etc": 0, "sido": "인천광역시", "gu": "강화군", "lat": 37.7473, "lon": 126.488, "color": "hsl(132.8,82%,38%)", "jlat": 37.7473, "jlon": 126.45638318259046}, {"manager": "송준섭", "client": "에어퍼스트", "site": "에어퍼스트 기흥사무실", "addr": "경기 용인시 기흥구 농서로 60", "guard": 0, "clean": 0, "prod": 0, "dispatch": 0, "safety": 0, "etc": 24, "sido": "경기도", "gu": "용인시", "lat": 37.2411, "lon": 127.1776, "color": "hsl(257.9,62%,55%)", "jlat": 37.21178131940745, "jlon": 127.20696940658434}, {"manager": "송준섭", "client": "에어퍼스트", "site": "에어퍼스트 군산사무실", "addr": "전북 군산시 외항로 328", "guard": 0, "clean": 0, "prod": 0, "dispatch": 0, "safety": 0, "etc": 3, "sido": "전라북도", "gu": "군산시", "lat": 35.9676, "lon": 126.7369, "color": "hsl(257.9,62%,55%)", "jlat": 35.94378430139592, "jlon": 126.71991104250792}, {"manager": "송준섭", "client": "에어퍼스트", "site": "에어퍼스트 포항사무실", "addr": "경북 포항시 남구 대송로101번길 35", "guard": 0, "clean": 0, "prod": 0, "dispatch": 0, "safety": 0, "etc": 9, "sido": "경상북도", "gu": "포항시", "lat": 36.019, "lon": 129.3435, "color": "hsl(257.9,62%,55%)", "jlat": 36.019, "jlon": 129.3435}, {"manager": "조지현", "client": "도이치모터스", "site": "도이치모터스 BPS양재", "addr": "서울 서초구 양재대로11길 36 서울오토갤러리", "guard": 0, "clean": 0, "prod": 0, "dispatch": 1, "safety": 0, "etc": 0, "sido": "서울특별시", "gu": "서초구", "lat": 37.4837, "lon": 127.0324, "color": "hsl(315.1,72%,45%)", "jlat": 37.457249663646834, "jlon": 127.07827844895685}, {"manager": "조지현", "client": "도이치모터스", "site": "도이치모터스 BPS가양", "addr": "서울시 강서구 양천로 53길 30", "guard": 0, "clean": 0, "prod": 0, "dispatch": 2, "safety": 0, "etc": 0, "sido": "서울특별시", "gu": "강서구", "lat": 37.5509, "lon": 126.8495, "color": "hsl(315.1,72%,45%)", "jlat": 37.527084301395924, "jlon": 126.8321566750016}, {"manager": "조지현", "client": "도이치모터스", "site": "도이치모터스 BPS수원오토월드", "addr": "경기 수원시 권선구 권선로 308-5", "guard": 0, "clean": 0, "prod": 0, "dispatch": 1, "safety": 0, "etc": 0, "sido": "경기도", "gu": "수원시", "lat": 37.2636, "lon": 127.0286, "color": "hsl(315.1,72%,45%)", "jlat": 37.22174567049698, "jlon": 127.03787306721289}, {"manager": "조지현", "client": "도이치모터스", "site": "도이치모터스 BMW동대문AS", "addr": "서울시 동대문구 고미술로 91", "guard": 0, "clean": 0, "prod": 0, "dispatch": 1, "safety": 0, "etc": 0, "sido": "서울특별시", "gu": "동대문구", "lat": 37.5744, "lon": 127.0396, "color": "hsl(315.1,72%,45%)", "jlat": 37.5744, "jlon": 127.07114326643274}, {"manager": "조지현", "client": "도이치모터스", "site": "도이치모터스 BMW성동AS", "addr": "서울 성동구 고산자로 348", "guard": 0, "clean": 0, "prod": 0, "dispatch": 1, "safety": 0, "etc": 0, "sido": "서울특별시", "gu": "성동구", "lat": 37.5634, "lon": 127.0369, "color": "hsl(315.1,72%,45%)", "jlat": 37.52659392033916, "jlon": 127.01009218289273}, {"manager": "조지현", "client": "도이치모터스", "site": "도이치모터스 BMW도곡AS", "addr": "서울 강남구 논현로28길 17", "guard": 0, "clean": 0, "prod": 0, "dispatch": 1, "safety": 0, "etc": 0, "sido": "서울특별시", "gu": "강남구", "lat": 37.5172, "lon": 127.0473, "color": "hsl(315.1,72%,45%)", "jlat": 37.4772, "jlon": 127.0473}, {"manager": "조지현", "client": "도이치모터스", "site": "도이치모터스 BMW원주AS", "addr": "강원도 원주시 북원로 2539", "guard": 0, "clean": 0, "prod": 0, "dispatch": 1, "safety": 0, "etc": 0, "sido": "강원도", "gu": "원주시", "lat": 37.3422, "lon": 127.9202, "color": "hsl(315.1,72%,45%)", "jlat": 37.3422, "jlon": 127.88246542951103}, {"manager": "조지현", "client": "도이치모터스", "site": "도이치모터스 BMW미사AS", "addr": "경기 하남시 덕풍북로 192 (덕풍동) BMW MINI 미사 서비스센터", "guard": 0, "clean": 0, "prod": 0, "dispatch": 3, "safety": 0, "etc": 0, "sido": "경기도", "gu": "하남시", "lat": 37.5393, "lon": 127.2148, "color": "hsl(315.1,72%,45%)", "jlat": 37.56311569860407, "jlon": 127.19745937349946}, {"manager": "조지현", "client": "도이치모터스", "site": "도이치모터스 BMW성수AS", "addr": "서울 성동구 동일로 111 (성수동2가) BMW성수 서비스센터", "guard": 0, "clean": 0, "prod": 0, "dispatch": 1, "safety": 0, "etc": 0, "sido": "서울특별시", "gu": "성동구", "lat": 37.5634, "lon": 127.0369, "color": "hsl(315.1,72%,45%)", "jlat": 37.521545670496984, "jlon": 127.04621025717582}, {"manager": "조지현", "client": "도이치모터스", "site": "도이치모터스 BMW수원오토월드AS", "addr": "경기 수원시 권선구 권선로 308-5", "guard": 0, "clean": 0, "prod": 0, "dispatch": 1, "safety": 0, "etc": 0, "sido": "경기도", "gu": "수원시", "lat": 37.2636, "lon": 127.0286, "color": "hsl(315.1,72%,45%)", "jlat": 37.23628152658832, "jlon": 127.06950789609508}, {"manager": "조지현", "client": "도이치모터스", "site": "도이치모터스 MINI강남", "addr": "서울시 강남구 언주로 846 1층 강남 미니전시장", "guard": 0, "clean": 0, "prod": 0, "dispatch": 1, "safety": 0, "etc": 0, "sido": "서울특별시", "gu": "강남구", "lat": 37.5172, "lon": 127.0473, "color": "hsl(315.1,72%,45%)", "jlat": 37.48891572875254, "jlon": 127.0829597594536}, {"manager": "조지현", "client": "도이치모터스", "site": "도이치모터스 MINI용산", "addr": "서울 용산구 원효로 134 (원효로3가, 대교빌딩) 도이치모터스 MINI용산 전시장", "guard": 0, "clean": 0, "prod": 0, "dispatch": 1, "safety": 0, "etc": 0, "sido": "서울특별시", "gu": "용산구", "lat": 37.5384, "lon": 126.9944, "color": "hsl(315.1,72%,45%)", "jlat": 37.56221569860408, "jlon": 126.97705958280086}, {"manager": "조지현", "client": "도이치모터스", "site": "도이치모터스 BMW동대문", "addr": "서울시 동대문구 천호대로 329", "guard": 0, "clean": 0, "prod": 0, "dispatch": 1, "safety": 0, "etc": 0, "sido": "서울특별시", "gu": "동대문구", "lat": 37.5744, "lon": 127.0396, "color": "hsl(315.1,72%,45%)", "jlat": 37.5744, "jlon": 127.00805673356724}, {"manager": "조지현", "client": "도이치모터스", "site": "도이치모터스 BMW송파", "addr": "송파구 백제고분로 251", "guard": 0, "clean": 0, "prod": 0, "dispatch": 2, "safety": 0, "etc": 0, "sido": "서울특별시", "gu": "송파구", "lat": 37.5145, "lon": 127.1059, "color": "hsl(315.1,72%,45%)", "jlat": 37.5336030206995, "jlon": 127.07275189479718}, {"manager": "조지현", "client": "도이치모터스", "site": "도이치모터스 BMW원주", "addr": "강원도 원주시 북원로 2539", "guard": 0, "clean": 0, "prod": 0, "dispatch": 2, "safety": 0, "etc": 0, "sido": "강원도", "gu": "원주시", "lat": 37.3422, "lon": 127.9202, "color": "hsl(315.1,72%,45%)", "jlat": 37.3122, "jlon": 127.9202}, {"manager": "조지현", "client": "도이치모터스", "site": "도이치모터스 BMW잠실", "addr": "서울 송파구 올림픽로 340 대동빌딩 1층", "guard": 0, "clean": 0, "prod": 0, "dispatch": 1, "safety": 0, "etc": 0, "sido": "서울특별시", "gu": "송파구", "lat": 37.5145, "lon": 127.1059, "color": "hsl(315.1,72%,45%)", "jlat": 37.495396979300494, "jlon": 127.07275189479718}, {"manager": "조지현", "client": "도이치모터스", "site": "도이치모터스 BMW한남", "addr": "서울시 용산구 한남대로 152", "guard": 0, "clean": 0, "prod": 0, "dispatch": 1, "safety": 0, "etc": 0, "sido": "서울특별시", "gu": "용산구", "lat": 37.5384, "lon": 126.9944, "color": "hsl(315.1,72%,45%)", "jlat": 37.51458430139593, "jlon": 126.97705958280086}, {"manager": "조지현", "client": "도이치모터스", "site": "도이치모터스 BMW하남", "addr": "경기도 하남시 미사대로 750", "guard": 0, "clean": 0, "prod": 0, "dispatch": 1, "safety": 0, "etc": 0, "sido": "경기도", "gu": "하남시", "lat": 37.5393, "lon": 127.2148, "color": "hsl(315.1,72%,45%)", "jlat": 37.51548430139592, "jlon": 127.19745937349946}, {"manager": "조지현", "client": "도이치모터스", "site": "도이치모터스 BMW성수", "addr": "서울시 성동구 동일로 111", "guard": 0, "clean": 0, "prod": 0, "dispatch": 2, "safety": 0, "etc": 0, "sido": "서울특별시", "gu": "성동구", "lat": 37.5634, "lon": 127.0369, "color": "hsl(315.1,72%,45%)", "jlat": 37.536081526588326, "jlon": 127.07797195865435}, {"manager": "조지현", "client": "제이에스티나", "site": "제이에스티나 물류", "addr": "서울시 송파구 송파대로 55 서울복합물류단지 B동", "guard": 0, "clean": 0, "prod": 11, "dispatch": 0, "safety": 0, "etc": 0, "sido": "서울특별시", "gu": "송파구", "lat": 37.5145, "lon": 127.1059, "color": "hsl(310.4,62%,55%)", "jlat": 37.483590663220404, "jlon": 127.11856144952483}];
+
+// ---- derived stats ----
+const statRowEl = document.getElementById('stat-row');
+let selectedSite = null;
+let selectedListEl = null;
+let lastFiltered = SITES; // the sites matching the current search/필터 selection
+
+const CATS = [
+  {key:'guard', label:'경비'},
+  {key:'clean', label:'미화'},
+  {key:'prod', label:'생산물류'},
+  {key:'dispatch', label:'파견'},
+  {key:'safety', label:'안전감시'},
+  {key:'etc', label:'기타'}
+];
+const CAT_COLORS = ['#1f5eff','#03c75a','#f5a623','#9b59b6','#e0393e','#5b6472'];
+
+function siteTotal(s){
+  return CATS.reduce((a,c)=>a+(s[c.key]||0),0);
+}
+
+function computeAgg(list){
+  const agg = { count: list.length, clients: new Set(list.map(s=>s.client)).size, total: 0 };
+  CATS.forEach(c=> agg[c.key]=0);
+  list.forEach(s=>{
+    CATS.forEach(c=>{ const v = s[c.key]||0; agg[c.key]+=v; agg.total+=v; });
+  });
+  return agg;
+}
+
+function breakdownBarHtml(agg){
+  const total = agg.total || 1;
+  const bars = CATS.map((c,i)=>{
+    const v = agg[c.key];
+    if (!v) return '';
+    const pct = (v/total*100).toFixed(1);
+    return `<div style="flex:${v};background:${CAT_COLORS[i]}" title="${c.label} ${v}명 (${pct}%)"></div>`;
+  }).join('');
+  const legend = CATS.map((c,i)=> agg[c.key] ? `<span class="cat-leg"><i style="background:${CAT_COLORS[i]}"></i>${c.label} ${agg[c.key]}</span>` : '').join('');
+  return `<div class="stat-tile stat-tile-chart">
+      <div class="chart-bar">${bars}</div>
+      <div class="chart-legend">${legend}</div>
+    </div>`;
+}
+
+function renderStats(){
+  if (selectedSite){
+    const s = selectedSite;
+    const rows = CATS.map(c=> (s[c.key]||0)>0 ? `<div class="detail-row"><span>${c.label}</span><b>${s[c.key]}명</b></div>` : '').join('');
+    statRowEl.innerHTML = `
+      <div class="stat-tile stat-tile-wide" title="${s.site}"><div class="num">${s.site}</div><div class="lbl">선택 현장 · ${s.client}</div></div>
+      <div class="stat-tile"><div class="num">${siteTotal(s)}</div><div class="lbl">배치 인원(명)</div></div>
+      <div class="stat-tile stat-tile-detail">${rows}</div>
+      <div class="stat-tile stat-tile-clear" id="clear-selection"><div class="num">✕</div><div class="lbl">전체 보기</div></div>
+    `;
+    document.getElementById('clear-selection').addEventListener('click', ()=>{
+      clearSelection();
+    });
+  } else {
+    const agg = computeAgg(lastFiltered);
+    statRowEl.innerHTML = `
+      <div class="stat-tile"><div class="num">${agg.count}</div><div class="lbl">표시 현장 수</div></div>
+      <div class="stat-tile"><div class="num">${agg.total}</div><div class="lbl">총 배치 인원(명)</div></div>
+      <div class="stat-tile"><div class="num">${agg.clients}</div><div class="lbl">원청사 수</div></div>
+      ${breakdownBarHtml(agg)}
+    `;
+  }
+}
+
+function highlightListItem(siteName){
+  if (selectedListEl){
+    selectedListEl.classList.remove('selected');
+    selectedListEl = null;
+  }
+  if (siteName){
+    const match = siteListEl.querySelector(`[data-site="${CSS.escape(siteName)}"]`);
+    if (match){
+      match.classList.add('selected');
+      match.scrollIntoView({block:'nearest'});
+      selectedListEl = match;
+    }
+  }
+}
+
+function selectSite(s){
+  selectedSite = s;
+  renderStats();
+  highlightListItem(s.site);
+}
+
+function clearSelection(){
+  selectedSite = null;
+  renderStats();
+  highlightListItem(null);
+}
+
+document.getElementById('gen-date').textContent = '생성일: ' + new Date().toISOString().slice(0,10);
+
+// ---- mobile: sidebar slide-up handle ----
+const sidebarEl = document.getElementById('sidebar');
+const sidebarHandleEl = document.getElementById('sidebar-handle');
+const handleCountEl = document.getElementById('handle-count');
+if (sidebarHandleEl){
+  sidebarHandleEl.addEventListener('click', ()=>{
+    sidebarEl.classList.toggle('expanded');
+  });
+}
+
+function popupHtml(s){
+  const parts = CATS.map(c=> (s[c.key]||0)>0 ? `${c.label} ${s[c.key]}명` : null).filter(Boolean);
+  return `<div class="site-tip">
+    <b>${s.site}</b><br/>
+    <span class="row">원청사: ${s.client}</span><br/>
+    <span class="row">담당자: ${s.manager}</span><br/>
+    <span class="row">배치인원: ${parts.join(' / ')}</span><br/>
+    <span class="row">${s.addr_clean || s.addr}</span>
+  </div>`;
+}
+
+// ---- map init (no API key required) ----
+// Wrapped in try/catch + an 'error' listener: if MapLibre GL JS or the
+// OpenFreeMap tile/style host can't be reached (blocked network, offline
+// preview, corporate firewall, etc.) we still want the search/filter/
+// list/statistics to work — only the visual map itself degrades, with a
+// clear message in its place.
+let mapReady = false;
+let map = null;
+let fallbackShown = false;
+const markersBySite = new Map();
+
+function showMapFallback(){
+  if (fallbackShown) return;
+  fallbackShown = true;
+  const mapEl = document.getElementById('map');
+  mapEl.innerHTML = `
+    <div style="display:flex;align-items:center;justify-content:center;height:100%;padding:24px;">
+      <div style="max-width:340px;text-align:center;color:#5b6472;font-size:13px;line-height:1.75;">
+        <div style="font-weight:700;color:#1c2430;font-size:14px;margin-bottom:6px;">지도를 불러오지 못했습니다</div>
+        지도 배경(OpenFreeMap) 리소스에 연결할 수 없습니다. 인터넷 연결 상태를 확인하시거나, 이 파일을 다운로드한 뒤 Chrome·Safari 등 브라우저에서 직접 열어봐 주세요.<br/><br/>
+        현장 검색·필터·목록·인원 통계는 아래에서 정상적으로 이용하실 수 있습니다.
+      </div>
+    </div>`;
+}
+
+try {
+  if (typeof maplibregl === 'undefined') throw new Error('MapLibre GL JS를 불러오지 못했습니다.');
+  map = new maplibregl.Map({
+    container: 'map',
+    style: 'https://tiles.openfreemap.org/styles/positron',
+    center: [127.9, 36.4],
+    zoom: 6.3
+  });
+  map.addControl(new maplibregl.NavigationControl(), 'top-right');
+
+  map.on('error', (e) => {
+    console.error('지도 로드 오류:', e && e.error);
+    showMapFallback();
+  });
+
+  map.on('load', () => {
+    SITES.forEach(s => {
+      const el = document.createElement('div');
+      el.className = 'site-marker';
+      el.style.background = s.color;
+
+      const popup = new maplibregl.Popup({ closeButton:false, closeOnClick:false, offset:10 })
+        .setHTML(popupHtml(s));
+
+      const marker = new maplibregl.Marker({ element: el })
+        .setLngLat([s.jlon, s.jlat])
+        .addTo(map);
+
+      el.addEventListener('mouseenter', () => popup.setLngLat([s.jlon, s.jlat]).addTo(map));
+      el.addEventListener('mouseleave', () => popup.remove());
+      el.addEventListener('click', () => selectSite(s));
+
+      markersBySite.set(s.site, marker);
+    });
+    mapReady = true;
+    renderList();
+  });
+} catch (err){
+  console.error('지도 초기화 실패:', err);
+  showMapFallback();
+}
+
+// ---- sidebar: filters ----
+const clientSel = document.getElementById('client-filter');
+const managerSel = document.getElementById('manager-filter');
+const clients = [...new Set(SITES.map(s=>s.client))].sort((a,b)=>a.localeCompare(b,'ko'));
+const managers = [...new Set(SITES.map(s=>s.manager))].sort((a,b)=>a.localeCompare(b,'ko'));
+clients.forEach(c=>{
+  const opt = document.createElement('option');
+  opt.value = c; opt.textContent = c;
+  clientSel.appendChild(opt);
+});
+managers.forEach(m=>{
+  const opt = document.createElement('option');
+  opt.value = m; opt.textContent = m;
+  managerSel.appendChild(opt);
+});
+
+const searchBox = document.getElementById('search-box');
+const siteListEl = document.getElementById('site-list');
+const siteCountEl = document.getElementById('site-count');
+
+function currentFilters(){
+  return {
+    q: searchBox.value.trim().toLowerCase(),
+    client: clientSel.value,
+    manager: managerSel.value
+  };
+}
+
+function matches(s, f){
+  if (f.client && s.client !== f.client) return false;
+  if (f.manager && s.manager !== f.manager) return false;
+  if (f.q && !(s.site.toLowerCase().includes(f.q) || (s.addr_clean||s.addr).toLowerCase().includes(f.q))) return false;
+  return true;
+}
+
+function renderList(){
+  const f = currentFilters();
+  const filtered = SITES.filter(s=>matches(s,f));
+  lastFiltered = filtered;
+  siteCountEl.textContent = `${filtered.length} / ${SITES.length}개 현장 표시 중`;
+  if (handleCountEl) handleCountEl.textContent = `(${filtered.length})`;
+
+  siteListEl.innerHTML = '';
+  const frag = document.createDocumentFragment();
+  filtered
+    .slice()
+    .sort((a,b)=>a.site.localeCompare(b.site,'ko'))
+    .forEach(s=>{
+      const item = document.createElement('div');
+      item.className = 'site-item';
+      item.dataset.site = s.site;
+      const countTxt = CATS.map(c=> (s[c.key]||0)>0 ? `${c.label} ${s[c.key]}` : null).filter(Boolean).join(' · ');
+      item.innerHTML = `
+        <div class="swatch" style="background:${s.color}"></div>
+        <div>
+          <div class="meta-name">${s.site}</div>
+          <div class="meta-sub">${s.client} · ${s.manager}</div>
+          <div class="meta-count">${countTxt}</div>
+        </div>`;
+      item.addEventListener('click', ()=>{
+        if (mapReady && map) map.flyTo({ center:[s.jlon, s.jlat], zoom:13, essential:true });
+        selectSite(s);
+        if (sidebarEl) sidebarEl.classList.remove('expanded'); // reveal the map on mobile
+      });
+      frag.appendChild(item);
+    });
+  siteListEl.appendChild(frag);
+
+  // show/hide markers to match the filtered set (markers already on the
+  // map are only created after the style finishes loading)
+  if (markersBySite.size){
+    const visibleSet = new Set(filtered.map(s=>s.site));
+    markersBySite.forEach((marker, siteName)=>{
+      marker.getElement().style.display = visibleSet.has(siteName) ? '' : 'none';
+    });
+  }
+
+  // re-apply selection highlight (the list DOM was just rebuilt); if the
+  // selected site fell out of the current filter, drop back to the
+  // filtered aggregate instead of showing a stale detail view
+  if (selectedSite){
+    if (filtered.some(s=>s.site === selectedSite.site)){
+      selectedListEl = null;
+      highlightListItem(selectedSite.site);
+    } else {
+      selectedSite = null;
+    }
+  }
+  renderStats();
+}
+
+function onFilterChange(){
+  selectedSite = null;
+  renderList();
+}
+
+searchBox.addEventListener('input', onFilterChange);
+clientSel.addEventListener('change', onFilterChange);
+managerSel.addEventListener('change', onFilterChange);
+
+renderList();
+</script>
+</body>
+</html>
